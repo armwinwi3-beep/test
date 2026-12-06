@@ -108,7 +108,7 @@
           <div class="bg-brand-card border border-blue-500/50 border-dashed rounded-xl p-4 mb-5 shadow-sm">
             <div class="text-sm font-semibold mb-2 text-blue-400">🔮 โหมดจำลองรายรับล่วงหน้า</div>
             <div class="flex gap-2">
-              <input type="number" v-model.number="simulatedIncomeInput" placeholder="จำลองรายรับ..." class="flex-1 p-2 rounded-lg bg-slate-800/50 focus:bg-slate-800 text-white outline-none transition-colors border border-transparent focus:border-blue-500/50">
+              <NumberField v-model="simulatedIncomeInput" number label="จำลองรายรับ (บาท)" placeholder="จำลองรายรับ..." class="min-w-0 flex-1 p-2 rounded-lg bg-slate-800/50 focus:bg-slate-800 text-white outline-none transition-colors border border-transparent focus:border-blue-500/50" />
               <button @click="applySimulation" class="bg-blue-600 text-white px-4 rounded-lg font-bold active:scale-90 transition-transform">จำลอง</button>
               <button v-if="simulatedIncome > 0" @click="clearSimulation" class="bg-red-500 text-white px-4 rounded-lg font-bold active:scale-90 transition-transform">ล้าง</button>
             </div>
@@ -422,7 +422,7 @@
           
           <div class="bg-brand-card p-6 rounded-3xl flex items-center gap-4 shadow-sm border border-slate-700/50 transition-colors focus-within:border-brand-yellow/50 focus-within:bg-slate-800/80">
             <div class="text-4xl font-bold" :class="formIconColor">{{ formIcon }}</div>
-            <input type="number" v-model="formAmount" placeholder="0" class="bg-transparent border-none outline-none text-white text-5xl w-full font-bold placeholder:text-slate-600 tracking-tight" autofocus>
+            <NumberField ref="amountField" v-model="formAmount" label="จำนวนเงิน (บาท)" placeholder="0" class="bg-transparent border-none outline-none text-white text-5xl w-full min-w-0 font-bold placeholder:text-slate-600 tracking-tight caret-yellow-400" />
             <div class="text-slate-500 text-3xl font-light">฿</div>
           </div>
 
@@ -442,7 +442,7 @@
             </div>
             <label class="bg-brand-card p-4 rounded-2xl border border-slate-700/50 flex items-center gap-3">
               <span class="text-sm text-slate-300 shrink-0">ค่าธรรมเนียม</span>
-              <input type="number" min="0" step="0.01" inputmode="decimal" v-model="formTransferFee" placeholder="0" class="bg-transparent text-white text-base w-full outline-none text-right">
+              <NumberField v-model="formTransferFee" label="ค่าธรรมเนียม (บาท)" placeholder="0" class="bg-transparent text-white text-base w-full min-w-0 outline-none text-right" />
               <span class="text-slate-400">฿</span>
             </label>
             <div class="text-xs text-slate-400 px-1">หักค่าธรรมเนียมเพิ่มจากบัญชีต้นทาง</div>
@@ -580,34 +580,27 @@
 
   <!-- 🔐 Modal ใส่ PIN แอดมิน 4 ตัว -->
   <div v-if="showPinModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <form @submit.prevent="verifyPin" role="dialog" aria-modal="true" aria-labelledby="admin-pin-title" class="bg-gray-900 border border-gray-800 w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl p-6 text-center shadow-2xl animate-fade-in">
-      <div class="w-12 h-12 bg-yellow-500/10 text-yellow-400 rounded-full flex items-center justify-center mx-auto mb-3 text-xl font-bold">
-        🔐
-      </div>
+    <div role="dialog" aria-modal="true" aria-labelledby="admin-pin-title" class="bg-gray-900 border border-gray-800 w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl p-6 text-center shadow-2xl animate-fade-in">
+      <div class="w-12 h-12 bg-yellow-500/10 text-yellow-400 rounded-full flex items-center justify-center mx-auto mb-3 text-xl font-bold">🔐</div>
       <h3 id="admin-pin-title" class="text-white text-lg font-bold mb-1">ใส่รหัสแอดมิน</h3>
-      <p id="admin-pin-help" class="text-gray-400 text-sm mb-5">กรอกรหัส 4 ตัวเพื่อเข้าจัดการระบบ</p>
+      <p class="text-gray-400 text-sm mb-5">กดรหัส 4 ตัว ระบบจะตรวจให้ทันที</p>
 
-      <div class="mb-5 text-left">
-        <label for="admin-pin" class="block text-sm text-gray-300 mb-2">รหัสแอดมิน</label>
-        <input ref="adminPinInput" id="admin-pin" :type="showAdminPin ? 'text' : 'password'"
-          v-model="enteredPin" maxlength="4" autocomplete="off" autocapitalize="none"
-          :spellcheck="false" aria-describedby="admin-pin-help" enterkeyhint="go"
-          class="w-full min-w-0 h-14 px-4 text-xl bg-gray-800 text-white border border-gray-600 rounded-xl focus:border-yellow-500 focus:outline-none focus:ring-2 focus:ring-yellow-500/30" />
-        <div class="flex items-center justify-between gap-3 mt-2">
-          <button type="button" @click="showAdminPin = !showAdminPin" :aria-pressed="showAdminPin" class="min-h-[44px] text-sm text-yellow-400">{{ showAdminPin ? 'ซ่อนรหัส' : 'แสดงรหัส' }}</button>
-          <button type="button" @click="clearAdminPin" :disabled="!enteredPin" class="min-h-[44px] text-sm text-gray-300 disabled:opacity-40">ล้างค่า</button>
-        </div>
+      <div class="flex justify-center gap-4 mb-3" :class="{ 'pin-shake': pinShake }" role="status" :aria-label="`ใส่แล้ว ${enteredPin.length} จาก 4 ตัว`">
+        <span v-for="i in 4" :key="i" class="w-4 h-4 rounded-full border-2 transition-colors"
+          :class="pinError ? 'border-red-400 bg-red-400/30' : (i <= enteredPin.length ? 'border-yellow-400 bg-yellow-400' : 'border-gray-600')"></span>
+      </div>
+      <div class="min-h-[40px] mb-3 text-sm" aria-live="assertive">
+        <p v-if="pinChecking" class="text-gray-400">กำลังตรวจรหัส...</p>
+        <template v-else-if="pinError">
+          <p class="text-red-400 font-semibold">{{ pinError }}</p>
+          <p class="text-[11px] text-gray-500 mt-0.5">ผิด 5 ครั้ง ระบบจะล็อก 15 นาที</p>
+        </template>
       </div>
 
-      <div class="flex gap-2">
-        <button type="button" @click="showPinModal = false; enteredPin = ''; showAdminPin = false" class="flex-1 py-2.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-sm font-medium transition">
-          ยกเลิก
-        </button>
-        <button type="submit" :disabled="enteredPin.length !== 4" class="flex-1 py-2.5 bg-yellow-500 hover:bg-yellow-400 text-gray-950 rounded-xl text-sm font-bold transition disabled:opacity-40">
-          ยืนยัน
-        </button>
-      </div>
-    </form>
+      <KeyGrid :decimal="false" @press="pressPinKey" :class="{ 'opacity-50 pointer-events-none': pinChecking }" />
+
+      <button type="button" @click="closePinModal" class="mt-4 w-full min-h-[44px] bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-sm font-medium transition">ยกเลิก</button>
+    </div>
   </div>
   <!-- 🤝 รายละเอียดคนยืมรายคน -->
   <Transition name="slide-up">
@@ -679,12 +672,16 @@
     <button @click="receiptUrl = ''" class="self-end text-white font-bold text-lg p-2">✕ ปิด</button>
     <img :src="receiptUrl" alt="รูปหลักฐานรายจ่าย" class="flex-1 min-h-0 w-full object-contain">
   </div>
+  <NumPadSheet />
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import liff from '@line/liff'
 import FinanceTools from './components/FinanceTools.vue'
+import KeyGrid from './components/KeyGrid.vue'
+import NumberField from './components/NumberField.vue'
+import NumPadSheet from './components/NumPadSheet.vue'
 import { createUpdateMonitor } from './update-monitor.js'
 import { useCalendarSelection } from './calendar-selection.js'
 import { debtorHistory, allocateRepayment, WRITE_OFF } from './debtor-history.js'
@@ -698,11 +695,30 @@ const API_BASE_URL = 'https://my-line-bot-self.vercel.app'
 const isAdminMode = ref(false)
 const showPinModal = ref(false)
 const enteredPin = ref('')
-const showAdminPin = ref(false)
-const adminPinInput = ref(null)
-const clearAdminPin = () => {
+const pinError = ref('')
+const pinShake = ref(false)
+const pinChecking = ref(false)
+// แป้นรหัสแอดมิน: ครบ 4 ตัวแล้วตรวจทันที ไม่ต้องกดยืนยัน
+const pressPinKey = (key) => {
+  if (pinChecking.value) return
+  if (key === 'back') enteredPin.value = enteredPin.value.slice(0, -1)
+  else if (/^\d$/.test(key) && enteredPin.value.length < 4) enteredPin.value += key
+  if (key !== 'back') pinError.value = ''
+  if (enteredPin.value.length === 4) verifyPin()
+}
+const closePinModal = () => {
+  showPinModal.value = false
   enteredPin.value = ''
-  adminPinInput.value?.focus()
+  pinError.value = ''
+}
+// พิมพ์จากคีย์บอร์ดได้ด้วย (คอมพิวเตอร์)
+const onPinKeydown = (event) => {
+  if (!showPinModal.value) return
+  if (/^\d$/.test(event.key)) pressPinKey(event.key)
+  else if (event.key === 'Backspace') pressPinKey('back')
+  else if (event.key === 'Escape') closePinModal()
+  else return
+  event.preventDefault()
 }
 const currentTab = ref('home')
 const appScroll = ref(null)
@@ -763,6 +779,7 @@ const isError = ref(false)
 // Form State
 const formType = ref('expense')
 const formAmount = ref('')
+const amountField = ref(null)
 const formAccount = ref('')
 const formCategory = ref('')
 const formNote = ref('')
@@ -848,7 +865,7 @@ watch(debtorRecords, value => {
 
 const openAdminMode = () => {
   enteredPin.value = ''
-  showAdminPin.value = false
+  pinError.value = ''
   showPinModal.value = true
 }
 
@@ -864,18 +881,20 @@ const checkAdminPin = async (pinStr) => {
 
 const verifyPin = async () => {
   const pinStr = enteredPin.value
-  if (pinStr.length !== 4) return
+  if (pinStr.length !== 4 || pinChecking.value) return
   let error = ''
+  pinChecking.value = true
   try {
     error = await checkAdminPin(pinStr)
   } catch (e) {
-    showToast('❌ ขาดการเชื่อมต่อกับเซิร์ฟเวอร์', true)
-    return
+    error = 'ขาดการเชื่อมต่อกับเซิร์ฟเวอร์ ลองใหม่อีกครั้ง'
+  } finally {
+    pinChecking.value = false
   }
   if (!error) {
     financeAdminPin.value = pinStr
     enteredPin.value = ''
-    showAdminPin.value = false
+    pinError.value = ''
     showPinModal.value = false
     isLocked.value = false
     isAdminMode.value = true
@@ -884,9 +903,11 @@ const verifyPin = async () => {
     fetchMonthData()
     showToast('🔓 เข้าสู่โหมดแอดมินสำเร็จ')
   } else {
-    showToast('❌ ' + error, true)
-    adminPinInput.value?.focus()
-    adminPinInput.value?.select()
+    pinError.value = error
+    enteredPin.value = ''
+    pinShake.value = false
+    requestAnimationFrame(() => { pinShake.value = true })
+    setTimeout(() => { pinShake.value = false }, 450)
   }
 }
 
@@ -1286,6 +1307,8 @@ const openForm = (type) => {
   formBillStatus.value = 'ยังไม่จ่าย'
   editingBillId.value = null
   isFormOpen.value = true
+  // เปิดฟอร์มแล้วให้แป้นตัวเลขขึ้นมาที่ช่องจำนวนเงินทันที
+  nextTick(() => amountField.value?.focus())
 }
 
 const addDebtorPerson = async () => {
@@ -1437,6 +1460,8 @@ onMounted(() => {
   document.addEventListener('focusin', reconsiderUpdate)
   checkForUpdate()
 })
+onMounted(() => window.addEventListener('keydown', onPinKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onPinKeydown))
 function handleUpdateVisibility() { reconsiderUpdate(); checkForUpdate() }
 onUnmounted(() => {
   updateMonitor?.dispose()
@@ -1476,6 +1501,8 @@ onMounted(async () => {
 
 <style>
 .app-scroll { overscroll-behavior-y: contain; }
+@keyframes pin-shake { 0%, 100% { transform: translateX(0) } 20%, 60% { transform: translateX(-8px) } 40%, 80% { transform: translateX(8px) } }
+.pin-shake { animation: pin-shake .4s ease-in-out; }
 .fade-enter-active, .fade-leave-active {
   transition: opacity 0.25s ease, transform 0.25s ease;
 }

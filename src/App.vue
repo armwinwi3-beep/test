@@ -222,17 +222,17 @@
               <input v-model.trim="newDebtorPerson" maxlength="120" placeholder="ชื่อคนยืมใหม่" class="min-w-0 flex-1 rounded-xl bg-brand-bg px-3 py-2 text-white outline-none border border-slate-700">
               <button type="submit" :disabled="savingDebtorPerson" class="rounded-xl bg-violet-600 px-4 py-2 text-white font-bold disabled:opacity-50">เพิ่ม</button>
             </form>
-            <div v-if="debtorPeople.length" class="mt-2 text-[11px] text-slate-400">แตะชื่อเพื่อดูรายการ หรือแก้ไขชื่อ</div>
-            <div v-if="debtorPeople.length" class="mt-2 flex flex-wrap gap-2">
-              <button v-for="name in debtorPeople" :key="name" type="button" @click="openDebtorDetail(name)" :aria-label="`ดูหรือแก้ไข ${name}`" class="min-h-[36px] rounded-full bg-violet-500/15 px-3 py-1 text-sm text-violet-200 active:scale-95">{{ name }}</button>
+            <div v-if="visibleDebtorPeople.length" class="mt-2 text-[11px] text-slate-400">แตะชื่อเพื่อดูรายการ แก้ชื่อ หรือซ่อนชื่อ</div>
+            <div v-if="visibleDebtorPeople.length" class="mt-2 flex flex-wrap gap-2">
+              <button v-for="name in visibleDebtorPeople" :key="name" type="button" @click="openDebtorDetail(name)" :aria-label="`ดูหรือแก้ไข ${name}`" class="min-h-[36px] rounded-full bg-violet-500/15 px-3 py-1 text-sm text-violet-200 active:scale-95">{{ name }}</button>
             </div>
           </div>
 
-          <div v-if="debtorsList.length === 0" class="text-center text-slate-400 py-12 flex flex-col items-center gap-2">
+          <div v-if="visibleDebtorsList.length === 0" class="text-center text-slate-400 py-12 flex flex-col items-center gap-2">
             <span class="text-4xl">😇</span>
             <span>ไม่มีใครยืมเงินคุณเลย ยอดเยี่ยม!</span>
           </div>
-          <button v-else v-for="d in debtorsList" :key="d.name" type="button" @click="openDebtorDetail(d.name)" :aria-label="`ดูรายการของ ${d.name}`" class="block w-full text-left bg-brand-card rounded-2xl p-4 mb-3 border-l-4 border-violet-500 shadow-sm hover:translate-x-1 active:scale-[0.98] transition-transform">
+          <button v-else v-for="d in visibleDebtorsList" :key="d.name" type="button" @click="openDebtorDetail(d.name)" :aria-label="`ดูรายการของ ${d.name}`" class="block w-full text-left bg-brand-card rounded-2xl p-4 mb-3 border-l-4 border-violet-500 shadow-sm hover:translate-x-1 active:scale-[0.98] transition-transform">
             <div class="flex items-center gap-4">
               <div class="bg-violet-500/20 text-violet-400 p-2.5 rounded-xl text-xl">👤</div>
               <div class="min-w-0 flex-1">
@@ -261,6 +261,18 @@
               ✅ คืนเงินครบแล้ว
             </div>
           </button>
+
+          <div v-if="hiddenDebtors.length" class="mt-2 rounded-2xl border border-slate-700/50 p-4">
+            <button type="button" @click="showHiddenDebtors = !showHiddenDebtors" :aria-expanded="showHiddenDebtors" class="w-full min-h-[40px] flex items-center justify-between text-sm font-bold text-slate-300">
+              <span>🙈 ชื่อที่ซ่อนไว้ ({{ hiddenDebtors.length }})</span><span>{{ showHiddenDebtors ? '▲' : '▼' }}</span>
+            </button>
+            <div v-if="showHiddenDebtors" class="mt-2">
+              <div class="text-[11px] text-slate-400 mb-2">แตะชื่อเพื่อดูรายการ หรือเลิกซ่อน</div>
+              <div class="flex flex-wrap gap-2">
+                <button v-for="name in hiddenDebtors" :key="name" type="button" @click="openDebtorDetail(name)" class="min-h-[36px] rounded-full bg-slate-700/40 px-3 py-1 text-sm text-slate-300 active:scale-95">{{ name }}</button>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- 📋 แท็บบิลรายเดือน -->
@@ -628,6 +640,10 @@
               <button v-if="e.type === WRITE_OFF" type="button" @click="undoWriteOff(e)" :disabled="pendingWrites > 0"
                 class="mt-2 min-h-[36px] text-xs font-bold text-sky-300 underline disabled:opacity-40">↩️ ยกเลิกการตัดหนี้</button>
             </div>
+            <button v-if="debtorDetail.entries.length" type="button" @click="toggleHideDebtor" :disabled="pendingWrites > 0"
+              class="mt-3 w-full min-h-[44px] rounded-xl border border-slate-600 text-sm font-bold text-slate-300 disabled:opacity-40">
+              {{ isDebtorHidden ? '👁️ เลิกซ่อน แสดงชื่อนี้ในหน้าคนยืม' : '🙈 ซ่อนชื่อนี้ (รายการเดิมยังอยู่)' }}
+            </button>
           </div>
         </template>
       </div>
@@ -730,6 +746,9 @@ const totalIncome = ref(0)
 const accountBalances = ref({})
 const debtorsData = ref({})
 const debtorPeople = ref([])
+// ชื่อที่ซ่อนไว้: ไม่แสดงในหน้าคนยืมและตอนให้ยืม แต่รายการเดิมยังอยู่ครบ
+const hiddenDebtors = ref([])
+const showHiddenDebtors = ref(false)
 // ตัวเลือกในฟอร์มจดเงิน (แสดงเป็นปุ่ม แตะครั้งเดียวเลือกได้)
 const accountOptions = [
   { value: 'กสิกร', label: '🟢 กสิกร' }, { value: 'กรุงไทย', label: '🔵 กรุงไทย' },
@@ -1011,7 +1030,10 @@ const debtorsForRepay = computed(() =>
   debtorsList.value.filter(d => d.amount > 0)
 )
 const repayPeopleOptions = computed(() => debtorsForRepay.value.map(d => ({ value: d.name, label: d.name, hint: `ค้าง ${d.amount.toLocaleString('th-TH')} ฿` })))
-const lendPeopleOptions = computed(() => debtorPeople.value.map(name => ({ value: name, label: name })))
+const hiddenDebtorSet = computed(() => new Set(hiddenDebtors.value))
+const visibleDebtorPeople = computed(() => debtorPeople.value.filter(name => !hiddenDebtorSet.value.has(name)))
+const visibleDebtorsList = computed(() => debtorsList.value.filter(d => !hiddenDebtorSet.value.has(d.name)))
+const lendPeopleOptions = computed(() => visibleDebtorPeople.value.map(name => ({ value: name, label: name })))
 const categoryOptions = computed(() => {
   const list = (categoryChoices[formType.value] || []).map(([value, label]) => ({ value, label }))
   // หมวดที่ไม่อยู่ในรายการ (เช่นตอนแก้ไขบิลเก่า) ยังแสดงให้เห็นว่าเลือกอยู่
@@ -1198,6 +1220,7 @@ const fetchMonthData = async () => {
     accountBalances.value = data.account_balances || {}
     debtorsData.value = data.debtors || {}
     debtorPeople.value = data.debtor_people || []
+    hiddenDebtors.value = data.hidden_debtors || []
     financeRevision.value++
     debtorRecords.value = null
     // ไม่ต้องรอรายการรูปใบเสร็จ ให้แสดงยอดและรายการได้ทันที
@@ -1306,6 +1329,29 @@ const renameDebtor = async () => {
     showToast('✏️ แก้ชื่อเรียบร้อย')
     renamingDebtor.value = false
     debtorDetailName.value = newName
+    fetchMonthData()
+  } catch (e) {
+    showToast('❌ ' + (e.message || 'ขาดการเชื่อมต่อ'), true)
+  } finally { pendingWrites.value-- }
+}
+const isDebtorHidden = computed(() => hiddenDebtorSet.value.has(debtorDetailName.value))
+const toggleHideDebtor = async () => {
+  const name = debtorDetailName.value
+  const hide = !isDebtorHidden.value
+  if (!name || pendingWrites.value > 0) return
+  const owed = debtorDetail.value?.remaining || 0
+  if (hide && !window.confirm(owed > 0
+    ? `${name} ยังค้างอยู่ ${owed.toLocaleString('th-TH')} บาท
+ซ่อนแล้วยอดนี้ยังนับในยอดค้างรวม ถ้าไม่เอาคืนแล้วควรกดตัดหนี้ก่อน
+ซ่อนชื่อนี้เลยไหม?`
+    : `ซ่อน "${name}" จากหน้าคนยืม?
+รายการเดิมยังอยู่ครบ เลิกซ่อนได้ทีหลัง`)) return
+  pendingWrites.value++
+  try {
+    await postDebtorPeople('hide', { name, hidden: hide })
+    hiddenDebtors.value = hide ? [...hiddenDebtors.value, name] : hiddenDebtors.value.filter(n => n !== name)
+    showToast(hide ? '🙈 ซ่อนชื่อแล้ว' : '👁️ แสดงชื่อแล้ว')
+    if (hide) debtorDetailName.value = ''
     fetchMonthData()
   } catch (e) {
     showToast('❌ ' + (e.message || 'ขาดการเชื่อมต่อ'), true)

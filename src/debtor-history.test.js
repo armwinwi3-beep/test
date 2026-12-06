@@ -97,3 +97,14 @@ test('later loans after a full repayment stay outstanding', () => {
   ], 'นัท')
   assert.deepEqual(h.outstanding.map(l => [l.id, l.remaining]), [[3, 40]])
 })
+
+const writeOff = (id, date, time, amount, repays_id, category = 'นัท') => ({ id, date, time, amount, category, type: 'ตัดหนี้สูญ', account: '-', note: 'ไม่เอาคืนแล้ว', repays_id })
+
+test('a write-off clears the loan it names without counting as repaid', () => {
+  const h = debtorHistory([lend(1, '01/11/2026', '10:00:00', 300), lend(2, '05/11/2026', '10:00:00', 100), repay(3, '06/11/2026', '10:00:00', 50), writeOff(4, '07/11/2026', '10:00:00', 100, 2)], 'นัท')
+  assert.equal(h.totalRepaid, 50)
+  assert.equal(h.totalWrittenOff, 100)
+  assert.equal(h.remaining, 250)
+  assert.deepEqual(h.outstanding.map(l => [l.id, l.remaining]), [[1, 250]])
+  assert.equal(h.entries[0].repaysLoan.id, 2)
+})

@@ -76,6 +76,7 @@
                     <span v-if="item.type === 'ย้ายเงิน'">🔄 ย้ายเงิน</span>
                     <span v-else-if="item.type === 'ให้ยืมเงิน'">📤 ให้ยืม: {{ item.category }}</span>
                     <span v-else-if="item.type === 'ได้คืนจากลูกหนี้'">📥 ได้คืนจาก: {{ item.category }}</span>
+                    <span v-else-if="item.type === WRITE_OFF">✂️ ตัดหนี้: {{ item.category }}</span>
                     <span v-else>{{ item.category }}</span>
                     <span class="text-[10px] text-slate-400 ml-2 font-normal bg-slate-800 px-1.5 py-0.5 rounded" v-if="item.time && item.time !== '-'">{{ item.time.substring(0,5) }} น.</span>
                   </p>
@@ -634,6 +635,13 @@
               <div class="text-sm font-black text-yellow-300 mt-0.5">{{ debtorDetail.remaining.toLocaleString('th-TH') }} ฿</div>
             </div>
           </div>
+          <div v-if="debtorDetail.totalWrittenOff > 0" class="px-5 pb-2 text-xs text-slate-400">✂️ ตัดหนี้ไปแล้ว (ไม่เอาคืน) {{ debtorDetail.totalWrittenOff.toLocaleString('th-TH') }} ฿</div>
+          <div v-if="debtorDetail.remaining > 0" class="px-5 pb-3">
+            <button type="button" @click="writeOffDebt(debtorDetail.outstanding)" :disabled="pendingWrites > 0"
+              class="w-full min-h-[44px] rounded-xl border border-slate-600 bg-slate-800/60 text-sm font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-40">
+              ✂️ ตัดหนี้ทั้งหมด {{ debtorDetail.remaining.toLocaleString('th-TH') }} ฿ (ไม่เอาคืนแล้ว)
+            </button>
+          </div>
           <div class="px-5 pb-2 text-[11px] text-slate-400">ยอดคืนที่ไม่ได้เลือกรายการยืมไว้ จะหักจากรายการยืมที่เก่าที่สุดก่อน</div>
 
           <div class="flex-1 overflow-y-auto px-5 pb-6 hide-scrollbar">
@@ -641,21 +649,25 @@
             <div v-for="e in debtorDetail.entries" :key="e.id" class="rounded-2xl bg-brand-card border border-slate-700/50 p-4 mb-2">
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <div class="text-sm font-bold" :class="e.type === 'ให้ยืมเงิน' ? 'text-violet-300' : 'text-green-400'">
-                    {{ e.type === 'ให้ยืมเงิน' ? '💸 ให้ยืม' : '💰 ได้คืน' }}
+                  <div class="text-sm font-bold" :class="e.type === 'ให้ยืมเงิน' ? 'text-violet-300' : (e.type === WRITE_OFF ? 'text-slate-300' : 'text-green-400')">
+                    {{ e.type === 'ให้ยืมเงิน' ? '💸 ให้ยืม' : (e.type === WRITE_OFF ? '✂️ ตัดหนี้ (ไม่เอาคืนแล้ว)' : '💰 ได้คืน') }}
                   </div>
                   <div class="text-xs text-slate-300 mt-1">🗓️ {{ formatThaiDate(e.date) }} <span v-if="formatTime(e.time)">· {{ formatTime(e.time) }}</span></div>
-                  <div class="text-xs text-slate-400 mt-0.5">บัญชี {{ e.account || '-' }}<span v-if="e.note && e.note !== '-'"> · {{ e.note }}</span></div>
+                  <div v-if="e.type !== WRITE_OFF" class="text-xs text-slate-400 mt-0.5">บัญชี {{ e.account || '-' }}<span v-if="e.note && e.note !== '-'"> · {{ e.note }}</span></div>
                   <div v-if="e.repaysLoan" class="text-[11px] text-violet-300 mt-0.5">↳ หักรายการยืม {{ formatThaiDate(e.repaysLoan.date) }}<span v-if="formatTime(e.repaysLoan.time)"> · {{ formatTime(e.repaysLoan.time) }}</span></div>
                 </div>
                 <div class="text-right shrink-0">
-                  <div class="font-black" :class="e.type === 'ให้ยืมเงิน' ? 'text-white' : 'text-green-300'">{{ e.type === 'ให้ยืมเงิน' ? '' : '+' }}{{ e.amount.toLocaleString('th-TH') }} ฿</div>
+                  <div class="font-black" :class="e.type === 'ให้ยืมเงิน' ? 'text-white' : (e.type === WRITE_OFF ? 'text-slate-400 line-through' : 'text-green-300')">{{ e.type === 'ได้คืนจากลูกหนี้' ? '+' : '' }}{{ e.amount.toLocaleString('th-TH') }} ฿</div>
                   <div v-if="e.type === 'ให้ยืมเงิน'" class="mt-1 text-[11px] font-bold rounded-md px-2 py-0.5 inline-block" :class="e.remaining > 0 ? 'bg-yellow-500/15 text-yellow-300' : 'bg-green-500/15 text-green-400'">
                     {{ e.remaining > 0 ? `ค้าง ${e.remaining.toLocaleString('th-TH')} ฿` : 'คืนครบ' }}
                   </div>
                 </div>
               </div>
               <button v-if="receiptIds.has(String(e.id))" @click="openReceipt(e)" class="mt-2 text-xs font-bold text-sky-300 underline">📎 ดูรูปที่แนบ</button>
+              <button v-if="e.type === 'ให้ยืมเงิน' && e.remaining > 0" type="button" @click="writeOffDebt([e])" :disabled="pendingWrites > 0"
+                class="mt-2 min-h-[36px] text-xs font-bold text-slate-300 underline disabled:opacity-40">✂️ ตัดหนี้รายการนี้ {{ e.remaining.toLocaleString('th-TH') }} ฿</button>
+              <button v-if="e.type === WRITE_OFF" type="button" @click="undoWriteOff(e)" :disabled="pendingWrites > 0"
+                class="mt-2 min-h-[36px] text-xs font-bold text-sky-300 underline disabled:opacity-40">↩️ ยกเลิกการตัดหนี้</button>
             </div>
           </div>
         </template>
@@ -675,7 +687,7 @@ import liff from '@line/liff'
 import FinanceTools from './components/FinanceTools.vue'
 import { createUpdateMonitor } from './update-monitor.js'
 import { useCalendarSelection } from './calendar-selection.js'
-import { debtorHistory, allocateRepayment } from './debtor-history.js'
+import { debtorHistory, allocateRepayment, WRITE_OFF } from './debtor-history.js'
 import { shrinkImage, MAX_UPLOAD_BYTES } from './shrink-image.js'
 
 // Configuration
@@ -1237,6 +1249,31 @@ const deleteRecord = async (item) => {
   } catch (e) { 
     showToast('❌ ขาดการเชื่อมต่อ', true) 
   } finally { pendingWrites.value-- }
+}
+
+// ตัดหนี้ (ไม่เอาคืนแล้ว): ล้างยอดค้างของรายการยืมที่เลือก โดยไม่มีเงินเข้าบัญชี
+const writeOffDebt = async (loans) => {
+  const parts = loans.filter(l => l.remaining > 0).map(l => ({ id: l.id, amount: l.remaining }))
+  const total = Math.round(parts.reduce((sum, p) => sum + p.amount * 100, 0)) / 100
+  if (!parts.length || pendingWrites.value > 0) return
+  if (!window.confirm(`ตัดหนี้ของ ${debtorDetailName.value} ${total.toLocaleString('th-TH')} บาท?\nยอดค้างจะหายไป โดยไม่มีเงินเข้าบัญชี (ยกเลิกทีหลังได้)`)) return
+  pendingWrites.value++
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/add`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...financeHeaders() },
+      body: JSON.stringify({ user_id: userId.value, type: 'writeoff', category: debtorDetailName.value, amount: total, repays: parts })
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || data.status !== 'success') throw new Error(data.message || 'ตัดหนี้ไม่สำเร็จ')
+    showToast('✂️ ตัดหนี้เรียบร้อย')
+    fetchMonthData()
+  } catch (e) {
+    showToast('❌ ' + (e.message || 'ขาดการเชื่อมต่อ'), true)
+  } finally { pendingWrites.value-- }
+}
+const undoWriteOff = (entry) => {
+  if (window.confirm(`ยกเลิกการตัดหนี้ ${entry.amount.toLocaleString('th-TH')} บาท? ยอดนี้จะกลับมาค้างอีกครั้ง`)) deleteRecord(entry)
 }
 
 const openForm = (type) => {

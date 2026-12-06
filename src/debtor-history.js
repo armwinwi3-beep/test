@@ -3,6 +3,8 @@
 
 const LEND = 'ให้ยืมเงิน'
 const REPAY = 'ได้คืนจากลูกหนี้'
+// Written off ("ไม่เอาคืนแล้ว"): clears what is owed on a loan, but no money came back.
+export const WRITE_OFF = 'ตัดหนี้สูญ'
 
 const toNumber = value => Math.abs(parseFloat(String(value ?? 0).replace(/,/g, '')) || 0)
 
@@ -17,19 +19,21 @@ const round = value => Math.round(value * 100) / 100
 export function debtorHistory(records, name) {
   const target = String(name || '').trim()
   const rows = (records || [])
-    .filter(r => (r.type === LEND || r.type === REPAY) && String(r.category || '').trim() === target)
+    .filter(r => [LEND, REPAY, WRITE_OFF].includes(r.type) && String(r.category || '').trim() === target)
     .map(r => ({ ...r, amount: toNumber(r.amount) }))
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
 
   const loans = []
   let totalLent = 0
   let totalRepaid = 0
+  let totalWrittenOff = 0
   for (const row of rows) {
     if (row.type === LEND) {
       totalLent += row.amount
       loans.push({ ...row, remaining: row.amount })
     } else {
-      totalRepaid += row.amount
+      if (row.type === WRITE_OFF) totalWrittenOff += row.amount
+      else totalRepaid += row.amount
       let left = row.amount
       // A repayment recorded against a specific loan pays that loan first.
       const linked = row.repays_id != null ? loans.find(l => String(l.id) === String(row.repays_id)) : null
@@ -56,6 +60,7 @@ export function debtorHistory(records, name) {
     outstanding: newestFirst(loans.filter(l => l.remaining > 0)),
     totalLent: round(totalLent),
     totalRepaid: round(totalRepaid),
+    totalWrittenOff: round(totalWrittenOff),
     remaining: round(loans.reduce((sum, l) => sum + l.remaining, 0)),
   }
 }

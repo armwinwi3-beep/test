@@ -222,8 +222,9 @@
               <input v-model.trim="newDebtorPerson" maxlength="120" placeholder="ชื่อคนยืมใหม่" class="min-w-0 flex-1 rounded-xl bg-brand-bg px-3 py-2 text-white outline-none border border-slate-700">
               <button type="submit" :disabled="savingDebtorPerson" class="rounded-xl bg-violet-600 px-4 py-2 text-white font-bold disabled:opacity-50">เพิ่ม</button>
             </form>
-            <div v-if="debtorPeople.length" class="mt-3 flex flex-wrap gap-2">
-              <span v-for="name in debtorPeople" :key="name" class="rounded-full bg-violet-500/15 px-3 py-1 text-sm text-violet-200">{{ name }}</span>
+            <div v-if="debtorPeople.length" class="mt-2 text-[11px] text-slate-400">แตะชื่อเพื่อดูรายการ หรือแก้ไขชื่อ</div>
+            <div v-if="debtorPeople.length" class="mt-2 flex flex-wrap gap-2">
+              <button v-for="name in debtorPeople" :key="name" type="button" @click="openDebtorDetail(name)" :aria-label="`ดูหรือแก้ไข ${name}`" class="min-h-[36px] rounded-full bg-violet-500/15 px-3 py-1 text-sm text-violet-200 active:scale-95">{{ name }}</button>
             </div>
           </div>
 
@@ -562,9 +563,17 @@
       <div role="dialog" :aria-label="`รายการของ ${debtorDetailName}`" class="w-full max-w-[480px] max-h-[85vh] flex flex-col bg-brand-bg rounded-t-3xl border-t border-slate-700 shadow-2xl">
         <div class="flex items-center gap-3 px-5 pt-5 pb-3">
           <div class="bg-violet-500/20 text-violet-400 p-2.5 rounded-xl text-xl">👤</div>
-          <div class="min-w-0 flex-1 font-bold text-lg text-white truncate">{{ debtorDetailName }}</div>
-          <button @click="debtorDetailName = ''" class="text-slate-400 hover:text-white font-bold p-2" aria-label="ปิด">✕</button>
+          <form v-if="renamingDebtor" @submit.prevent="renameDebtor" class="min-w-0 flex-1 flex gap-2">
+            <input ref="renameInput" v-model="renameDraft" maxlength="120" aria-label="ชื่อใหม่" class="min-w-0 flex-1 rounded-xl bg-brand-card px-3 py-2 text-white outline-none border border-violet-500/60">
+            <button type="submit" :disabled="pendingWrites > 0 || !renameDraft.trim()" class="rounded-xl bg-violet-600 px-3 text-sm font-bold text-white disabled:opacity-40">บันทึก</button>
+          </form>
+          <template v-else>
+            <div class="min-w-0 flex-1 font-bold text-lg text-white truncate">{{ debtorDetailName }}</div>
+            <button type="button" @click="startRenameDebtor" class="min-h-[40px] rounded-xl px-3 text-sm font-bold text-violet-300 hover:bg-violet-500/10" aria-label="แก้ไขชื่อ">✏️ แก้ชื่อ</button>
+          </template>
+          <button @click="renamingDebtor ? (renamingDebtor = false) : (debtorDetailName = '')" class="text-slate-400 hover:text-white font-bold p-2" :aria-label="renamingDebtor ? 'ยกเลิกแก้ชื่อ' : 'ปิด'">✕</button>
         </div>
+        <div v-if="renamingDebtor" class="px-5 pb-3 -mt-1 text-[11px] text-slate-400">ชื่อใหม่จะเปลี่ยนในทุกรายการยืม คืน และตัดหนี้ของคนนี้<span v-if="renameMerges" class="text-yellow-300"> · มีชื่อ "{{ renameDraft.trim() }}" อยู่แล้ว จะรวมเป็นคนเดียวกัน</span></div>
 
         <div v-if="!debtorDetail" class="py-16 text-center text-slate-400">กำลังโหลดรายการ...</div>
         <template v-else>
@@ -592,7 +601,10 @@
           <div class="px-5 pb-2 text-[11px] text-slate-400">ยอดคืนที่ไม่ได้เลือกรายการยืมไว้ จะหักจากรายการยืมที่เก่าที่สุดก่อน</div>
 
           <div class="flex-1 overflow-y-auto px-5 pb-6 hide-scrollbar">
-            <div v-if="debtorDetail.entries.length === 0" class="py-10 text-center text-slate-400">ยังไม่มีรายการยืมหรือคืน</div>
+            <div v-if="debtorDetail.entries.length === 0" class="py-10 text-center text-slate-400">
+              ยังไม่มีรายการยืมหรือคืน
+              <button type="button" @click="removeDebtorPerson" :disabled="pendingWrites > 0" class="mt-4 block mx-auto min-h-[44px] rounded-xl border border-red-500/40 px-4 text-sm font-bold text-red-300 disabled:opacity-40">🗑️ ลบชื่อนี้ออกจากรายการ</button>
+            </div>
             <div v-for="e in debtorDetail.entries" :key="e.id" class="rounded-2xl bg-brand-card border border-slate-700/50 p-4 mb-2">
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
@@ -1254,6 +1266,62 @@ const deleteRecord = async (item) => {
     }
   } catch (e) { 
     showToast('❌ ขาดการเชื่อมต่อ', true) 
+  } finally { pendingWrites.value-- }
+}
+
+// แก้ชื่อคนยืม: เปลี่ยนชื่อในทุกรายการของคนนี้ (ถ้าชื่อใหม่มีอยู่แล้วจะรวมเป็นคนเดียวกัน)
+const renamingDebtor = ref(false)
+const renameDraft = ref('')
+const renameInput = ref(null)
+const knownDebtorNames = computed(() => new Set([...debtorPeople.value, ...debtorsList.value.map(d => d.name)]))
+const renameMerges = computed(() => {
+  const name = renameDraft.value.trim()
+  return !!name && name !== debtorDetailName.value && knownDebtorNames.value.has(name)
+})
+watch(debtorDetailName, () => { renamingDebtor.value = false })
+const startRenameDebtor = () => {
+  renameDraft.value = debtorDetailName.value
+  renamingDebtor.value = true
+  nextTick(() => renameInput.value?.select())
+}
+const postDebtorPeople = async (path, body) => {
+  const res = await fetch(`${API_BASE_URL}/api/debtor-people/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...financeHeaders() },
+    body: JSON.stringify({ user_id: userId.value, ...body })
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || data.status !== 'success') throw new Error(data.message || 'บันทึกไม่สำเร็จ')
+  return data
+}
+const renameDebtor = async () => {
+  const oldName = debtorDetailName.value
+  const newName = renameDraft.value.trim()
+  if (!newName || pendingWrites.value > 0) return
+  if (newName === oldName) { renamingDebtor.value = false; return }
+  if (renameMerges.value && !window.confirm(`มีชื่อ "${newName}" อยู่แล้ว\nรวม "${oldName}" เข้ากับ "${newName}" เป็นคนเดียวกันไหม?`)) return
+  pendingWrites.value++
+  try {
+    await postDebtorPeople('rename', { old_name: oldName, new_name: newName })
+    showToast('✏️ แก้ชื่อเรียบร้อย')
+    renamingDebtor.value = false
+    debtorDetailName.value = newName
+    fetchMonthData()
+  } catch (e) {
+    showToast('❌ ' + (e.message || 'ขาดการเชื่อมต่อ'), true)
+  } finally { pendingWrites.value-- }
+}
+const removeDebtorPerson = async () => {
+  const name = debtorDetailName.value
+  if (!name || pendingWrites.value > 0 || !window.confirm(`ลบชื่อ "${name}" ออกจากรายการคนยืม?`)) return
+  pendingWrites.value++
+  try {
+    await postDebtorPeople('remove', { name })
+    showToast('🗑️ ลบชื่อเรียบร้อย')
+    debtorDetailName.value = ''
+    fetchMonthData()
+  } catch (e) {
+    showToast('❌ ' + (e.message || 'ขาดการเชื่อมต่อ'), true)
   } finally { pendingWrites.value-- }
 }
 

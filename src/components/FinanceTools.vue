@@ -48,7 +48,7 @@
             <p class="text-xs text-slate-400">นับรายจ่ายและบิลที่จ่ายแล้ว · ไม่รวมย้ายเงินและให้ยืม · เตือนเมื่อใช้ถึง 80%</p>
             <form @submit.prevent="saveBudget" class="bg-brand-card rounded-2xl p-4 space-y-3">
               <label class="block text-sm">หมวดหมู่<input v-model.trim="budgetDraft.category" required maxlength="120" list="finance-categories" class="field" placeholder="เช่น อาหาร"></label>
-              <label class="block text-sm">งบทั้งเดือน (บาท)<input v-model="budgetDraft.amount" required type="number" min="0.01" step="0.01" class="field" placeholder="3,000"></label>
+              <label class="block text-sm">งบทั้งเดือน (บาท)<NumberField v-model="budgetDraft.amount" required label="งบทั้งเดือน (บาท)" class="field" placeholder="3,000" /></label>
               <button :disabled="saving || loading" class="action w-full">บันทึกงบ</button><p class="text-xs text-slate-400">หมวดเดิมในเดือนเดียวกันจะปรับเป็นงบใหม่</p>
             </form>
             <div v-for="item in budgets" :key="item.id" class="rounded-2xl bg-brand-card p-4 space-y-2">
@@ -66,9 +66,9 @@
             <form @submit.prevent="saveRecurring" class="finance-form-grid rounded-2xl bg-brand-card p-4">
               <label class="col-span-2 text-sm">ประเภท<select v-model="ruleDraft.type" class="field"><option>รายจ่ายต้องชำระต่อเดือน</option><option>รายรับ</option></select></label>
               <label class="col-span-2 text-sm">ชื่อบิลหรือหมวดรายรับ<input v-model.trim="ruleDraft.category" required maxlength="120" class="field" placeholder="เช่น Internet หรือเงินเดือน"></label>
-              <label class="text-sm">จำนวนเงิน<input v-model="ruleDraft.amount" required type="number" min="0.01" step="0.01" class="field"></label>
+              <label class="text-sm">จำนวนเงิน<NumberField v-model="ruleDraft.amount" required label="จำนวนเงิน (บาท)" class="field" /></label>
               <label class="text-sm">บัญชี<select v-model="ruleDraft.account" class="field" required><option value="" disabled>เลือกบัญชี</option><option v-for="account in accounts" :key="account">{{ account }}</option></select></label>
-              <label class="text-sm">ทุกวันที่<input v-model.number="ruleDraft.day_of_month" required type="number" min="1" max="31" step="1" class="field"></label>
+              <label class="text-sm">ทุกวันที่<NumberField v-model="ruleDraft.day_of_month" number required :decimals="0" :max-digits="2" label="ทุกวันที่ (1–31)" class="field" /></label>
               <label class="text-sm">เริ่มตั้งแต่<input v-model="ruleDraft.start_date" required :min="today" type="date" class="field"></label>
               <label class="col-span-2 text-sm">โน้ต<input v-model="ruleDraft.note" maxlength="1000" class="field"></label>
               <button :disabled="saving || loading" class="action col-span-2">เพิ่มรายการประจำ</button>
@@ -108,7 +108,7 @@
         <h3 class="font-bold text-lg">แก้ไขรายการ</h3>
         <p v-if="editError" role="alert" class="text-red-300 text-sm">{{ editError }}</p>
         <label class="block text-sm">ประเภท<select v-model="editing.type" class="field"><option v-for="type in recordTypes" :key="type">{{ type }}</option></select></label>
-        <div class="finance-form-grid"><label class="text-sm">วันที่<input v-model="editing.date" required type="date" class="field"></label><label class="text-sm">จำนวนเงิน<input v-model="editing.amount" required type="number" min="0.01" step="0.01" class="field"></label></div>
+        <div class="finance-form-grid"><label class="text-sm">วันที่<input v-model="editing.date" required type="date" class="field"></label><label class="text-sm">จำนวนเงิน<NumberField v-model="editing.amount" required label="จำนวนเงิน (บาท)" class="field" /></label></div>
         <label class="block text-sm">{{ editing.type === 'ย้ายเงิน' ? 'บัญชีต้นทาง' : 'บัญชี' }}<select v-model="editing.account" class="field"><option v-if="!allAccounts.includes(editing.account)" :value="editing.account">{{ editing.account }}</option><option v-for="account in allAccounts" :key="account">{{ account }}</option></select></label>
         <label class="block text-sm">{{ editing.type === 'ย้ายเงิน' ? 'บัญชีปลายทาง' : 'หมวดหมู่ / ชื่อคนยืม' }}<select v-if="editing.type === 'ย้ายเงิน'" v-model="editing.category" class="field"><option v-for="account in allAccounts" :key="account">{{ account }}</option></select><input v-else v-model.trim="editing.category" required maxlength="120" class="field"></label>
         <label v-if="editing.type === 'รายจ่ายต้องชำระต่อเดือน'" class="block text-sm">สถานะ<select v-model="editing.status" class="field"><option>ยังไม่จ่าย</option><option>จ่ายแล้ว</option></select></label>
@@ -127,6 +127,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { shrinkImage, MAX_UPLOAD_BYTES } from '../shrink-image.js'
 import { accounts, recordTypes, money, toISO, bangkokToday, filterRecords } from '../finance-tools.js'
+import NumberField from './NumberField.vue'
 const props = defineProps({ userId: String, month: String, apiBase: String, authHeaders: Function, revision: Number })
 const emit = defineEmits(['changed', 'busy', 'go-bills'])
 const tabs = [{key:'history',label:'🔎 ค้นหา / รายละเอียด'}, {key:'budgets',label:'🎯 งบรายเดือน'}, {key:'recurring',label:'🔁 รายการประจำ'}]

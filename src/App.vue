@@ -427,19 +427,9 @@
           </div>
 
           <template v-if="formType === 'transfer'">
-            <div class="bg-brand-card p-4 rounded-2xl flex items-center gap-3 border border-slate-700/50">
-              <select v-model="formSourceAcc" class="bg-transparent text-sky-400 w-full outline-none appearance-none font-medium text-base">
-                <option value="" disabled selected>โอนจากบัญชี (ต้นทาง)</option>
-                <option value="กสิกร">🟢 กสิกร</option><option value="กรุงไทย">🔵 กรุงไทย</option><option value="TrueMoney">🟠 TrueMoney</option><option value="ShopeeWallet">🛍️ ShopeeWallet</option><option value="เงินสด">💵 เงินสด</option>
-              </select>
-            </div>
+            <ChipPicker v-model="formSourceAcc" :options="accountOptions" title="โอนจากบัญชี (ต้นทาง)" />
             <div class="text-center text-slate-500 font-bold text-xl my-[-5px]">↓</div>
-            <div class="bg-brand-card p-4 rounded-2xl flex items-center gap-3 border border-slate-700/50">
-              <select v-model="formDestAcc" class="bg-transparent text-sky-400 w-full outline-none appearance-none font-medium text-base">
-                <option value="" disabled selected>ย้ายเข้าบัญชี (ปลายทาง)</option>
-                <option value="กสิกร">🟢 กสิกร</option><option value="กรุงไทย">🔵 กรุงไทย</option><option value="TrueMoney">🟠 TrueMoney</option><option value="ShopeeWallet">🛍️ ShopeeWallet</option><option value="เงินสด">💵 เงินสด</option>
-              </select>
-            </div>
+            <ChipPicker v-model="formDestAcc" :options="accountOptions" :disabled="formSourceAcc ? [formSourceAcc] : []" title="ย้ายเข้าบัญชี (ปลายทาง)" />
             <label class="bg-brand-card p-4 rounded-2xl border border-slate-700/50 flex items-center gap-3">
               <span class="text-sm text-slate-300 shrink-0">ค่าธรรมเนียม</span>
               <NumberField v-model="formTransferFee" label="ค่าธรรมเนียม (บาท)" placeholder="0" class="bg-transparent text-white text-base w-full min-w-0 outline-none text-right" />
@@ -449,36 +439,13 @@
           </template>
           
           <template v-else>
-            <div v-if="formType === 'debtor'" class="bg-brand-card p-4 rounded-2xl flex items-center gap-3 border border-slate-700/50">
-              <select v-model="formDebtorAction" class="bg-transparent text-violet-400 font-bold w-full outline-none appearance-none text-base">
-                <option value="lend">📤 ให้เพื่อนยืมเงิน</option>
-                <option value="repay">📥 เพื่อนคืนเงินให้แล้ว</option>
-              </select>
-            </div>
-            <div v-if="formType === 'bill'" class="bg-brand-card p-4 rounded-2xl flex items-center gap-3 border border-slate-700/50">
-              <select v-model="formBillStatus" class="bg-transparent text-yellow-400 font-bold w-full outline-none appearance-none text-base">
-                <option value="ยังไม่จ่าย">⏳ ค้างชำระ (ยังไม่จ่าย)</option>
-                <option value="จ่ายแล้ว">✅ จ่ายแล้ว</option>
-              </select>
-            </div>
-            <div v-show="formType !== 'bill' || formBillStatus === 'จ่ายแล้ว'" class="bg-brand-card p-4 rounded-2xl flex items-center gap-3 border border-slate-700/50">
-              <select v-model="formAccount" class="bg-transparent text-sky-400 w-full outline-none appearance-none font-medium text-base">
-                <option value="" disabled selected>💳 เลือกบัญชีที่ใช้เงิน</option>
-                <option value="กสิกร">🟢 กสิกร</option><option value="กรุงไทย">🔵 กรุงไทย</option><option value="TrueMoney">🟠 TrueMoney</option><option value="ShopeeWallet">🛍️ ShopeeWallet</option><option value="เงินสด">💵 เงินสด</option>
-              </select>
-            </div>
-            <div v-if="formType === 'debtor'" class="bg-brand-card p-4 rounded-2xl flex items-center gap-3 border border-slate-700/50">
-              <select v-if="formDebtorAction === 'repay'" v-model="formDebtorName" class="bg-transparent text-sky-400 w-full outline-none appearance-none font-medium text-base">
-                <option value="" disabled selected>👤 เลือกคนที่คืนเงิน</option>
-                <option v-for="d in debtorsForRepay" :key="d.name" :value="d.name">
-                  {{ d.name }} (ยอดค้าง {{ d.amount.toLocaleString('th-TH') }} ฿)
-                </option>
-              </select>
-              <select v-else v-model="formDebtorName" class="bg-transparent text-sky-400 w-full outline-none appearance-none font-medium text-base">
-                <option value="" disabled>👤 เลือกคนยืม</option>
-                <option v-for="name in debtorPeople" :key="name" :value="name">{{ name }}</option>
-              </select>
-            </div>
+            <ChipPicker v-if="formType === 'debtor'" v-model="formDebtorAction" :options="debtorActionOptions" segmented tone="violet" aria-label="ประเภทรายการคนยืม" />
+            <ChipPicker v-if="formType === 'bill'" v-model="formBillStatus" :options="billStatusOptions" segmented tone="yellow" aria-label="สถานะบิล" />
+            <ChipPicker v-show="formType !== 'bill' || formBillStatus === 'จ่ายแล้ว'" v-model="formAccount" :options="accountOptions" title="บัญชีที่ใช้เงิน" />
+            <template v-if="formType === 'debtor'">
+              <ChipPicker v-if="formDebtorAction === 'repay'" v-model="formDebtorName" :options="repayPeopleOptions" title="คนที่คืนเงิน" tone="violet" empty="ไม่มีใครค้างเงินอยู่" />
+              <ChipPicker v-else v-model="formDebtorName" :options="lendPeopleOptions" title="คนยืม" tone="violet" empty="ยังไม่มีชื่อคนยืม เพิ่มชื่อได้ที่หน้าคนยืม" />
+            </template>
             <div v-if="formType === 'debtor' && formDebtorAction === 'repay' && formDebtorName" class="bg-brand-card p-4 rounded-2xl border border-slate-700/50">
               <div class="text-sm font-bold text-white">🧾 คืนเงินของรายการยืมไหน</div>
               <div class="text-[11px] text-slate-400 mb-2">เลือกได้หลายรายการ ยอดคืนจะหักรายการที่เก่าที่สุดก่อน</div>
@@ -504,20 +471,7 @@
                 เลือก {{ selectedRepayLoans.length }} รายการ · ค้างรวม {{ selectedRepayTotal.toLocaleString('th-TH') }} ฿
               </div>
             </div>
-            <div v-if="formType !== 'debtor'" class="bg-brand-card p-4 rounded-2xl flex items-center gap-3 border border-slate-700/50">
-              <select v-model="formCategory" class="bg-transparent text-sky-400 w-full outline-none appearance-none font-medium text-base">
-                <option value="" disabled selected>🏷️ {{ formType === 'bill' ? 'เลือกบิล' : 'เลือกหมวดหมู่ / แท็ก' }}</option>
-                <template v-if="formType === 'expense'">
-                  <option value="อาหาร">🍔 อาหาร</option><option value="เดินทาง">🚗 เดินทาง</option><option value="BTS">🚆 BTS</option><option value="ช้อปปิ้ง">🛍️ ช้อปปิ้ง</option><option value="ทั่วไป">ทั่วไป</option>
-                </template>
-                <template v-if="formType === 'income'">
-                  <option value="เงินเดือน">💰 เงินเดือน</option><option value="จากพ่อ">👨 จากพ่อ</option><option value="จากแม่">👩 จากแม่</option><option value="อื่นๆ">อื่นๆ</option>
-                </template>
-                <template v-if="formType === 'bill'">
-                  <option value="ShopeePay">🧡 ShopeePay</option><option value="SEasyCash">💸 SEasyCash</option><option value="SPayExtra">💳 SPayExtra</option><option value="Internet">🌐 Internet</option><option value="ค่าทำฟัน">🦷 ค่าทำฟัน</option><option value="ประกันสังคม">🏥 ประกันสังคม</option><option value="บิลอื่นๆ">บิลอื่นๆ</option>
-                </template>
-              </select>
-            </div>
+            <ChipPicker v-if="formType !== 'debtor'" v-model="formCategory" :options="categoryOptions" :title="formType === 'bill' ? 'บิล' : 'หมวดหมู่ / แท็ก'" />
           </template>
           
           <div class="bg-brand-card p-4 rounded-2xl flex items-center gap-3 border border-slate-700/50 focus-within:border-slate-500 transition-colors">
@@ -682,6 +636,7 @@ import FinanceTools from './components/FinanceTools.vue'
 import KeyGrid from './components/KeyGrid.vue'
 import NumberField from './components/NumberField.vue'
 import NumPadSheet from './components/NumPadSheet.vue'
+import ChipPicker from './components/ChipPicker.vue'
 import { createUpdateMonitor } from './update-monitor.js'
 import { useCalendarSelection } from './calendar-selection.js'
 import { debtorHistory, allocateRepayment, WRITE_OFF } from './debtor-history.js'
@@ -763,6 +718,19 @@ const totalIncome = ref(0)
 const accountBalances = ref({})
 const debtorsData = ref({})
 const debtorPeople = ref([])
+// ตัวเลือกในฟอร์มจดเงิน (แสดงเป็นปุ่ม แตะครั้งเดียวเลือกได้)
+const accountOptions = [
+  { value: 'กสิกร', label: '🟢 กสิกร' }, { value: 'กรุงไทย', label: '🔵 กรุงไทย' },
+  { value: 'TrueMoney', label: '🟠 TrueMoney' }, { value: 'ShopeeWallet', label: '🛍️ ShopeeWallet' },
+  { value: 'เงินสด', label: '💵 เงินสด' },
+]
+const categoryChoices = {
+  expense: [['อาหาร', '🍔 อาหาร'], ['เดินทาง', '🚗 เดินทาง'], ['BTS', '🚆 BTS'], ['ช้อปปิ้ง', '🛍️ ช้อปปิ้ง'], ['ทั่วไป', 'ทั่วไป']],
+  income: [['เงินเดือน', '💰 เงินเดือน'], ['จากพ่อ', '👨 จากพ่อ'], ['จากแม่', '👩 จากแม่'], ['อื่นๆ', 'อื่นๆ']],
+  bill: [['ShopeePay', '🧡 ShopeePay'], ['SEasyCash', '💸 SEasyCash'], ['SPayExtra', '💳 SPayExtra'], ['Internet', '🌐 Internet'], ['ค่าทำฟัน', '🦷 ค่าทำฟัน'], ['ประกันสังคม', '🏥 ประกันสังคม'], ['บิลอื่นๆ', 'บิลอื่นๆ']],
+}
+const debtorActionOptions = [{ value: 'lend', label: '📤 ให้เพื่อนยืม' }, { value: 'repay', label: '📥 เพื่อนคืนเงิน' }]
+const billStatusOptions = [{ value: 'ยังไม่จ่าย', label: '⏳ ค้างชำระ' }, { value: 'จ่ายแล้ว', label: '✅ จ่ายแล้ว' }]
 const newDebtorPerson = ref('')
 const savingDebtorPerson = ref(false)
 const simulatedIncome = ref(0)
@@ -1030,6 +998,23 @@ const debtorsList = computed(() => {
 const debtorsForRepay = computed(() =>
   debtorsList.value.filter(d => d.amount > 0)
 )
+const repayPeopleOptions = computed(() => debtorsForRepay.value.map(d => ({ value: d.name, label: d.name, hint: `ค้าง ${d.amount.toLocaleString('th-TH')} ฿` })))
+const lendPeopleOptions = computed(() => debtorPeople.value.map(name => ({ value: name, label: name })))
+const categoryOptions = computed(() => {
+  const list = (categoryChoices[formType.value] || []).map(([value, label]) => ({ value, label }))
+  // หมวดที่ไม่อยู่ในรายการ (เช่นตอนแก้ไขบิลเก่า) ยังแสดงให้เห็นว่าเลือกอยู่
+  if (formCategory.value && !list.some(o => o.value === formCategory.value)) list.push({ value: formCategory.value, label: formCategory.value })
+  return list
+})
+// เปลี่ยนแท็บแล้ว หมวดของแท็บเดิม (เช่น อาหาร) ไม่ควรติดไปเป็นหมวดรายรับ
+// แต่ชื่อบิลที่ตั้งเองตอนแก้ไขบิลไม่อยู่ในรายการ จึงไม่ถูกล้าง
+watch(formType, (type, oldType) => {
+  const belongsToOld = (categoryChoices[oldType] || []).some(([value]) => value === formCategory.value)
+  const belongsToNew = (categoryChoices[type] || []).some(([value]) => value === formCategory.value)
+  if (belongsToOld && !belongsToNew) formCategory.value = ''
+})
+// เลือกต้นทางเป็นบัญชีเดียวกับปลายทาง ให้ล้างปลายทางเพื่อเลือกใหม่
+watch(formSourceAcc, value => { if (value && value === formDestAcc.value) formDestAcc.value = '' })
 
 // Bills
 const billsData = computed(() => {

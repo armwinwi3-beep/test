@@ -406,6 +406,20 @@
             <div v-if="sortedCategories.length" class="rounded-2xl border border-sky-500/20 bg-sky-500/10 p-4 text-sm text-slate-300 leading-relaxed">
               💡 ใช้จ่ายกับ <strong class="text-white">{{ sortedCategories[0].name }}</strong> มากที่สุด รวม <strong class="text-white">{{ summaryMoney(sortedCategories[0].amount) }} ฿</strong> คิดเป็น {{ sortedCategories[0].percent }}% ของรายจ่ายเดือนนี้
             </div>
+            <section class="bg-brand-card border border-slate-700/50 rounded-2xl p-5">
+              <h3 class="font-bold">🏷️ หมวดหมู่และบัญชีของฉัน</h3>
+              <p class="text-xs text-slate-400 mt-1 mb-4">เพิ่มได้จากปุ่ม "➕ เพิ่ม..." ในหน้าจด · ลบออกแล้วรายการที่จดไว้ยังอยู่ครบ</p>
+              <div v-for="k in customKinds" :key="k.kind" class="mb-3 last:mb-0">
+                <div class="text-sm text-slate-300 mb-1.5">{{ k.title }}</div>
+                <div v-if="customCategories[k.kind].length" class="flex flex-wrap gap-2">
+                  <span v-for="c in customCategories[k.kind]" :key="c.id" class="rounded-full bg-sky-500/15 pl-3 pr-1 py-1 text-sm text-sky-200 flex items-center gap-1">
+                    {{ c.name }}
+                    <button type="button" @click="deleteCustomItem(c)" :disabled="pendingWrites > 0" class="w-7 h-7 rounded-full text-sky-300 hover:bg-red-500/30 hover:text-red-300 leading-none disabled:opacity-40" :aria-label="'ลบ ' + c.name">×</button>
+                  </span>
+                </div>
+                <div v-else class="text-xs text-slate-500">ยังไม่มี</div>
+              </div>
+            </section>
           </div>
         </div>
       </div>
@@ -487,6 +501,15 @@
             <ChipPicker v-if="formType !== 'debtor'" v-model="formCategory" :options="categoryOptions" :title="formType === 'bill' ? 'บิล' : 'หมวดหมู่ / แท็ก'" />
           </template>
           
+          <form v-if="newItem" @submit.prevent="saveNewItem" class="bg-brand-card p-3 rounded-2xl border border-sky-500/50 flex flex-col gap-2">
+            <label for="new-custom-item" class="text-sm text-sky-300 font-medium">{{ newItemTitle }}</label>
+            <div class="flex gap-2">
+              <input id="new-custom-item" ref="newItemField" v-model.trim="newItemName" maxlength="60" :placeholder="newItem.kind === 'account' ? 'เช่น SCB, ออมสิน' : 'เช่น ค่าเลี้ยงแมว'" class="min-w-0 flex-1 rounded-xl bg-brand-bg px-3 py-2 text-white outline-none border border-slate-700 text-base">
+              <button type="submit" :disabled="savingNewItem || !newItemName" class="rounded-xl bg-sky-600 px-4 py-2 text-white font-bold disabled:opacity-50">เพิ่ม</button>
+              <button type="button" @click="newItem = null" class="rounded-xl bg-slate-700 px-3 py-2 text-slate-200">ยกเลิก</button>
+            </div>
+          </form>
+
           <div class="bg-brand-card p-4 rounded-2xl flex items-center gap-3 border border-slate-700/50 focus-within:border-slate-500 transition-colors">
             <input type="text" v-model="formNote" placeholder="📝 เพิ่มโน้ต (ทางเลือก)" class="bg-transparent w-full outline-none text-white font-medium text-base placeholder:text-slate-500">
           </div>
@@ -750,11 +773,41 @@ const debtorPeople = ref([])
 const hiddenDebtors = ref([])
 const showHiddenDebtors = ref(false)
 // ตัวเลือกในฟอร์มจดเงิน (แสดงเป็นปุ่ม แตะครั้งเดียวเลือกได้)
-const accountOptions = [
+const baseAccountOptions = [
   { value: 'กสิกร', label: '🟢 กสิกร' }, { value: 'กรุงไทย', label: '🔵 กรุงไทย' },
   { value: 'TrueMoney', label: '🟠 TrueMoney' }, { value: 'ShopeeWallet', label: '🛍️ ShopeeWallet' },
   { value: 'เงินสด', label: '💵 เงินสด' },
 ]
+// หมวดหมู่/บิล/บัญชีที่ผู้ใช้แต่ละคนเพิ่มเอง (มาจาก /api/data)
+const customCategories = ref({ expense: [], income: [], bill: [], account: [] })
+const customKinds = [
+  { kind: 'expense', title: 'หมวดรายจ่าย' }, { kind: 'income', title: 'หมวดรายรับ' },
+  { kind: 'bill', title: 'บิล' }, { kind: 'account', title: 'บัญชี' },
+]
+// ปุ่มสุดท้ายในแต่ละรายการ: แตะแล้วเปิดช่องพิมพ์ชื่อใหม่
+const NEW_ITEM = '__new__'
+const newItem = ref(null) // { kind, target }
+const newItemName = ref('')
+const newItemField = ref(null)
+const savingNewItem = ref(false)
+const withCustom = (base, kind, extraNames = []) => {
+  const seen = new Set()
+  const out = []
+  const add = (value, label) => {
+    const key = String(value || '').trim().toLowerCase()
+    if (!key || key === '-' || seen.has(key)) return
+    seen.add(key); out.push({ value, label })
+  }
+  base.forEach(o => add(o.value, o.label))
+  ;(customCategories.value[kind] || []).forEach(c => add(c.name, c.name))
+  extraNames.forEach(n => add(n, n))
+  return out
+}
+// บัญชีที่มียอดอยู่แล้ว (เช่นจดผ่าน LINE) ก็เลือกได้ด้วย
+const accountOptions = computed(() => [
+  ...withCustom(baseAccountOptions, 'account', Object.keys(accountBalances.value).filter(a => a !== 'รอระบุบัญชี')),
+  { value: NEW_ITEM, label: '➕ เพิ่มบัญชี...' },
+])
 const categoryChoices = {
   expense: [['อาหาร', '🍔 อาหาร'], ['เดินทาง', '🚗 เดินทาง'], ['BTS', '🚆 BTS'], ['ช้อปปิ้ง', '🛍️ ช้อปปิ้ง'], ['ทั่วไป', 'ทั่วไป']],
   income: [['เงินเดือน', '💰 เงินเดือน'], ['จากพ่อ', '👨 จากพ่อ'], ['จากแม่', '👩 จากแม่'], ['อื่นๆ', 'อื่นๆ']],
@@ -1035,16 +1088,25 @@ const visibleDebtorPeople = computed(() => debtorPeople.value.filter(name => !hi
 const visibleDebtorsList = computed(() => debtorsList.value.filter(d => !hiddenDebtorSet.value.has(d.name)))
 const lendPeopleOptions = computed(() => visibleDebtorPeople.value.map(name => ({ value: name, label: name })))
 const categoryOptions = computed(() => {
-  const list = (categoryChoices[formType.value] || []).map(([value, label]) => ({ value, label }))
+  const base = (categoryChoices[formType.value] || []).map(([value, label]) => ({ value, label }))
+  if (!base.length) return []
   // หมวดที่ไม่อยู่ในรายการ (เช่นตอนแก้ไขบิลเก่า) ยังแสดงให้เห็นว่าเลือกอยู่
-  if (formCategory.value && !list.some(o => o.value === formCategory.value)) list.push({ value: formCategory.value, label: formCategory.value })
-  return list
+  const current = formCategory.value && formCategory.value !== NEW_ITEM ? [formCategory.value] : []
+  return [
+    ...withCustom(base, formType.value, current),
+    { value: NEW_ITEM, label: formType.value === 'bill' ? '➕ เพิ่มบิล...' : '➕ เพิ่มหมวด...' },
+  ]
 })
+const newItemTitle = computed(() => newItem.value
+  ? { expense: 'เพิ่มหมวดรายจ่ายใหม่', income: 'เพิ่มหมวดรายรับใหม่', bill: 'เพิ่มบิลใหม่', account: 'เพิ่มบัญชีใหม่' }[newItem.value.kind]
+  : '')
 // เปลี่ยนแท็บแล้ว หมวดของแท็บเดิม (เช่น อาหาร) ไม่ควรติดไปเป็นหมวดรายรับ
 // แต่ชื่อบิลที่ตั้งเองตอนแก้ไขบิลไม่อยู่ในรายการ จึงไม่ถูกล้าง
 watch(formType, (type, oldType) => {
-  const belongsToOld = (categoryChoices[oldType] || []).some(([value]) => value === formCategory.value)
-  const belongsToNew = (categoryChoices[type] || []).some(([value]) => value === formCategory.value)
+  newItem.value = null
+  const names = (kind) => [...(categoryChoices[kind] || []).map(([value]) => value), ...(customCategories.value[kind] || []).map(c => c.name)]
+  const belongsToOld = names(oldType).includes(formCategory.value)
+  const belongsToNew = names(type).includes(formCategory.value)
   if (belongsToOld && !belongsToNew) formCategory.value = ''
 })
 // เลือกต้นทางเป็นบัญชีเดียวกับปลายทาง ให้ล้างปลายทางเพื่อเลือกใหม่
@@ -1221,6 +1283,7 @@ const fetchMonthData = async () => {
     debtorsData.value = data.debtors || {}
     debtorPeople.value = data.debtor_people || []
     hiddenDebtors.value = data.hidden_debtors || []
+    customCategories.value = { expense: [], income: [], bill: [], account: [], ...(data.custom_categories || {}) }
     financeRevision.value++
     debtorRecords.value = null
     // ไม่ต้องรอรายการรูปใบเสร็จ ให้แสดงยอดและรายการได้ทันที
@@ -1405,9 +1468,67 @@ const openForm = (type) => {
   formTransferFee.value = ''
   formBillStatus.value = 'ยังไม่จ่าย'
   editingBillId.value = null
+  newItem.value = null
   isFormOpen.value = true
   // เปิดฟอร์มแล้วให้แป้นตัวเลขขึ้นมาที่ช่องจำนวนเงินทันที
   nextTick(() => amountField.value?.focus())
+}
+
+// แตะ "➕ เพิ่ม..." → ไม่เลือกค่านั้นจริง แต่เปิดช่องพิมพ์ชื่อใหม่แทน
+const newItemTargets = { formCategory, formAccount, formSourceAcc, formDestAcc }
+Object.entries(newItemTargets).forEach(([target, field]) => {
+  watch(field, (value, previous) => {
+    if (value !== NEW_ITEM) return
+    field.value = previous === NEW_ITEM ? '' : previous
+    newItemName.value = ''
+    newItem.value = { kind: target === 'formCategory' ? formType.value : 'account', target }
+    nextTick(() => newItemField.value?.focus())
+  })
+})
+
+const saveNewItem = async () => {
+  const name = newItemName.value.trim()
+  if (!name || !newItem.value || savingNewItem.value) return
+  const { kind, target } = newItem.value
+  savingNewItem.value = true
+  pendingWrites.value++
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/custom-categories`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...financeHeaders() },
+      body: JSON.stringify({ kind, name, user_id: userId.value })
+    })
+    const data = await res.json()
+    if (!res.ok || data.status !== 'success') throw new Error(data.message || 'บันทึกไม่สำเร็จ')
+    const list = customCategories.value[kind]
+    if (!list.some(c => c.name.toLowerCase() === data.name.toLowerCase())) list.push({ id: data.id, name: data.name })
+    newItemTargets[target].value = data.name
+    newItem.value = null
+    showToast('✅ เพิ่มแล้ว')
+  } catch (e) {
+    showToast('❌ ' + e.message, true)
+  } finally {
+    pendingWrites.value--
+    savingNewItem.value = false
+  }
+}
+
+const deleteCustomItem = async (item) => {
+  if (pendingWrites.value > 0 || !window.confirm(`ลบ "${item.name}" ออกจากตัวเลือก?\nรายการที่จดไว้แล้วจะยังอยู่ครบ`)) return
+  pendingWrites.value++
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/delete`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...financeHeaders() },
+      body: JSON.stringify({ id: item.id, user_id: userId.value })
+    })
+    const data = await res.json()
+    if (data.status !== 'success') throw new Error(data.message || 'ลบไม่สำเร็จ')
+    await fetchMonthData()
+    showToast('🗑️ ลบแล้ว')
+  } catch (e) {
+    showToast('❌ ' + e.message, true)
+  } finally {
+    pendingWrites.value--
+  }
 }
 
 const addDebtorPerson = async () => {

@@ -27,7 +27,7 @@
     <header class="account-header">
       <div class="min-w-0"><p class="text-xs text-slate-400">บันทึกเงินของคุณ</p><p class="text-lg font-bold tracking-tight">Moneybase</p></div>
       <div v-if="lineDisplayName && !isAdminMode" :title="lineDisplayName" class="account-badge"><span aria-hidden="true">👤</span><span class="truncate">{{ lineDisplayName }}</span></div>
-      <button v-else @click="openAdminMode" class="account-badge"><span aria-hidden="true">🔐</span><span>{{ isAdminMode ? 'แอดมิน' : 'เข้าสู่ระบบ' }}</span></button>
+      <button v-else @click="isAdminMode ? signOutAdmin() : openAdminMode()" class="account-badge"><span aria-hidden="true">🔐</span><span>{{ isAdminMode ? 'แอดมิน' : 'เข้าสู่ระบบ' }}</span></button>
     </header>
 
     <!-- 🌟 ส่วนเนื้อหาหลัก 🌟 -->
@@ -719,6 +719,7 @@ import KeyGrid from './components/KeyGrid.vue'
 import NumberField from './components/NumberField.vue'
 import NumPadSheet from './components/NumPadSheet.vue'
 import ChipPicker from './components/ChipPicker.vue'
+import { loadAdminSession, saveAdminSession, clearAdminSession } from './admin-session.js'
 import RollingNumber from './components/RollingNumber.vue'
 import { rubberBand, changedIds, prefersReducedMotion, trackTap, tapPoint, growFromTap, useSheetDrag, useSwipe } from './motion.js'
 import { createUpdateMonitor } from './update-monitor.js'
@@ -807,7 +808,11 @@ const financeBusy = ref(false)
 const financeRevision = ref(0)
 const financeAdminPin = ref('')
 const financeMonth = computed(() => viewDate.value.getFullYear() + '-' + String(viewDate.value.getMonth() + 1).padStart(2, '0'))
-const financeHeaders = () => isAdminMode.value ? { 'X-Admin-Pin': financeAdminPin.value } : { Authorization: 'Bearer ' + (liff.getAccessToken() || '') }
+// โทเคนจำเครื่อง ใช้แทน PIN เมื่อมี
+const adminSession = ref('')
+const deviceStorage = () => window.localStorage
+const adminHeaders = () => adminSession.value ? { 'X-Admin-Session': adminSession.value } : { 'X-Admin-Pin': financeAdminPin.value }
+const financeHeaders = () => isAdminMode.value ? adminHeaders() : { Authorization: 'Bearer ' + (liff.getAccessToken() || '') }
 const updateState = ref('')
 const lineDisplayName = ref('')
 const records = ref([])
@@ -972,40 +977,83 @@ const openAdminMode = () => {
 }
 
 // ส่ง PIN ให้ backend ตรวจ เพราะ PIN ที่ฝังไว้ในหน้าเว็บใครก็เปิดดูได้
+// ได้ข้อมูลเดือนนี้กลับมาพร้อมกัน จึงแสดงได้เลยโดยไม่ต้องโหลดซ้ำ
 const checkAdminPin = async (pinStr) => {
+  const key = wantedMonth.value
   const m = String(viewDate.value.getMonth() + 1).padStart(2, '0')
   const y = String(viewDate.value.getFullYear()).slice(-2)
   const res = await fetch(`${API_BASE_URL}/api/data?month=${m}/${y}&user_id=admin`, { headers: { 'X-Admin-Pin': pinStr } })
-  if (res.ok) return ''
-  const data = await res.json().catch(() => ({}))
-  return data.message || 'รหัส PIN ไม่ถูกต้อง'
+  const data = await res.json().catch(() => null)
+  if (res.ok && data) return { key, data }
+  return { error: data?.message || 'รหัส PIN ไม่ถูกต้อง' }
+}
+
+const enterAdminMode = () => {
+  showPinModal.value = false
+  isLocked.value = false
+  isAdminMode.value = true
+  userId.value = 'admin'
+}
+
+// ขอโทเคนจำเครื่องไว้ใช้ครั้งหน้า ทำเบื้องหลัง ถ้าไม่สำเร็จก็ใช้ PIN ต่อได้ตามเดิม
+const rememberDevice = async (pinStr) => {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/admin/session`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Pin': pinStr },
+      body: JSON.stringify({ user_id: 'admin' })
+    })
+    if (!res.ok) return
+    const data = await res.json()
+    if (!data.session || !isAdminMode.value) return
+    adminSession.value = data.session
+    financeAdminPin.value = ''
+    saveAdminSession(deviceStorage, data.session, data.expires)
+  } catch { /* ครั้งหน้าใส่ PIN ใหม่ */ }
+}
+
+// เครื่องที่เคยเข้าแล้ว: เข้าได้เลยไม่ต้องใส่ PIN
+const resumeAdmin = () => {
+  adminSession.value = loadAdminSession(deviceStorage)
+  if (!adminSession.value) return false
+  enterAdminMode()
+  fetchMonthData()
+  return true
+}
+
+const signOutAdmin = () => {
+  if (pendingWrites.value > 0 || !window.confirm('ออกจากโหมดแอดมินในเครื่องนี้?\nครั้งหน้าต้องใส่ PIN ใหม่')) return
+  clearAdminSession(deviceStorage)
+  window.location.reload()
 }
 
 const verifyPin = async () => {
   const pinStr = enteredPin.value
   if (pinStr.length !== 4 || pinChecking.value) return
-  let error = ''
+  let result
   pinChecking.value = true
   try {
-    error = await checkAdminPin(pinStr)
+    result = await checkAdminPin(pinStr)
   } catch (e) {
-    error = 'ขาดการเชื่อมต่อกับเซิร์ฟเวอร์ ลองใหม่อีกครั้ง'
+    result = { error: 'ขาดการเชื่อมต่อกับเซิร์ฟเวอร์ ลองใหม่อีกครั้ง' }
   } finally {
     pinChecking.value = false
   }
-  if (!error) {
+  // กดยกเลิกระหว่างรอตรวจ: ไม่ต้องเข้าโหมดแอดมิน
+  if (!showPinModal.value) return
+  if (!result.error) {
     financeAdminPin.value = pinStr
     enteredPin.value = ''
     pinError.value = ''
-    showPinModal.value = false
-    isLocked.value = false
-    isAdminMode.value = true
-
-    userId.value = 'admin'
-    fetchMonthData()
+    enterAdminMode()
+    fetchSequence++
+    isLoading.value = false
+    loadFailed.value = false
+    monthCache.clear()
+    acceptMonthData(result.data, result.key)
+    void rememberDevice(pinStr)
     showToast('🔓 เข้าสู่โหมดแอดมินสำเร็จ')
   } else {
-    pinError.value = error
+    pinError.value = result.error
     enteredPin.value = ''
     pinShake.value = false
     requestAnimationFrame(() => { pinShake.value = true })
@@ -1373,6 +1421,15 @@ const applyMonthData = (data, key) => {
   shownMonth.value = key
 }
 
+const acceptMonthData = (data, key) => {
+  monthCache.set(key, data)
+  applyMonthData(data, key)
+  financeRevision.value++
+  debtorRecords.value = null
+  // ไม่ต้องรอรายการรูปใบเสร็จ ให้แสดงยอดและรายการได้ทันที
+  void loadReceiptIds()
+}
+
 const fetchMonthData = async (useCache = false) => {
   const currentUserId = userId.value ? userId.value : 'admin'
   const key = wantedMonth.value
@@ -1397,6 +1454,8 @@ const fetchMonthData = async (useCache = false) => {
       loadFailed.value = shownMonth.value !== key
       showToast('🔒 ' + (data.message || 'กรุณาเข้าสู่ระบบอีกครั้ง'), true)
       if (isAdminMode.value) {
+        adminSession.value = ''
+        clearAdminSession(deviceStorage)
         financeAdminPin.value = ''
         isAdminMode.value = false
         isLocked.value = true
@@ -1409,13 +1468,7 @@ const fetchMonthData = async (useCache = false) => {
     // เปลี่ยนเดือนไปแล้วระหว่างรอ: ไม่เอาข้อมูลเดือนเก่ามาทับ
     if (sequence !== fetchSequence) return
 
-    monthCache.set(key, data)
-    applyMonthData(data, key)
-    financeRevision.value++
-    debtorRecords.value = null
-    // ไม่ต้องรอรายการรูปใบเสร็จ ให้แสดงยอดและรายการได้ทันที
-    void loadReceiptIds()
-
+    acceptMonthData(data, key)
   } catch (e) {
     if (sequence !== fetchSequence) return
     loadFailed.value = shownMonth.value !== key
@@ -1845,22 +1898,24 @@ onUnmounted(() => {
 
 // Lifecycle Hooks
 onMounted(async () => {
+  // เปิดนอกแอป LINE ไม่ต้องรอ LINE: เข้าด้วยเครื่องที่จำไว้ หรือขึ้นช่องใส่ PIN ทันที
+  if (!liff.isInClient()) {
+    if (resumeAdmin()) return
+    isLocked.value = true
+    showPinModal.value = true
+    isLoading.value = false
+    return
+  }
   try {
     await liff.init({ liffId: LIFF_ID })
-    if (liff.isInClient()) {
-      if (!liff.isLoggedIn()) {
-        liff.login()
-        return
-      }
-      const profile = await liff.getProfile()
-      userId.value = profile.userId
-      lineDisplayName.value = profile.displayName || 'บัญชี LINE'
-      fetchMonthData()
-    } else {
-      isLocked.value = true
-      showPinModal.value = true
-      isLoading.value = false
+    if (!liff.isLoggedIn()) {
+      liff.login()
+      return
     }
+    const profile = await liff.getProfile()
+    userId.value = profile.userId
+    lineDisplayName.value = profile.displayName || 'บัญชี LINE'
+    fetchMonthData()
   } catch (error) {
     console.error('LIFF Init Error:', error)
     isLocked.value = true

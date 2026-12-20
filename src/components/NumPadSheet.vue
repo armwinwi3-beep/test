@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <Transition name="numpad">
-      <div v-if="activeField" class="fixed inset-x-0 bottom-0 z-[95] flex justify-center pointer-events-none">
+      <div v-if="activeField" ref="sheet" class="fixed inset-x-0 bottom-0 z-[95] flex justify-center pointer-events-none">
         <!-- pointerdown.prevent: tapping the pad must not take focus away from the field -->
         <div class="pointer-events-auto w-full max-w-[480px] rounded-t-3xl border-t border-slate-700 bg-gray-950/95 backdrop-blur px-4 pt-3 shadow-2xl"
           style="padding-bottom: max(1rem, env(safe-area-inset-bottom))" role="group" aria-label="แป้นตัวเลข" @pointerdown.prevent>
@@ -20,9 +20,29 @@
 </template>
 
 <script setup>
+import { onMounted, onUnmounted, ref } from 'vue'
 import { activeField } from '../numpad-store.js'
 import { groupDigits } from '../numpad.js'
 import KeyGrid from './KeyGrid.vue'
+
+const sheet = ref(null)
+let down = null
+const closeIfOutside = (target) => {
+  if (!activeField.value || sheet.value?.contains(target) || activeField.value.contains(target)) return
+  activeField.value = null
+}
+const onDown = (event) => { down = { x: event.clientX, y: event.clientY, target: event.target } }
+// A tap outside closes the pad; scrolling the form behind it does not.
+const onUp = (event) => {
+  const start = down
+  down = null
+  if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 10) closeIfOutside(start.target)
+}
+const onCancel = () => { down = null }
+const onFocusIn = (event) => closeIfOutside(event.target)
+const listeners = { pointerdown: onDown, pointerup: onUp, pointercancel: onCancel, focusin: onFocusIn }
+onMounted(() => Object.entries(listeners).forEach(([name, fn]) => document.addEventListener(name, fn, true)))
+onUnmounted(() => Object.entries(listeners).forEach(([name, fn]) => document.removeEventListener(name, fn, true)))
 </script>
 
 <style scoped>

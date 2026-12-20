@@ -13,6 +13,17 @@
       </div>
     </Transition>
 
+    <!-- 🎉 ฉลองเฉพาะจังหวะปิดยอดจริง ๆ: จ่ายบิลครบ / เพื่อนคืนครบ -->
+    <Transition name="celebrate">
+      <div v-if="celebration" class="celebrate pointer-events-none fixed inset-0 z-[9998] flex flex-col items-center justify-center gap-4" role="status">
+        <div class="celebrate-mark">
+          <i v-for="n in 10" :key="n" :style="{ '--a': n * 36 + 'deg' }" :class="n % 2 ? 'bg-brand-yellow' : 'bg-green-400'"></i>
+          <svg viewBox="0 0 24 24" class="w-12 h-12 fill-none stroke-slate-900 stroke-[3]"><path class="check-draw" pathLength="1" d="M5 13l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <p class="text-lg font-bold text-white text-center px-8">{{ celebration }}</p>
+      </div>
+    </Transition>
+
     <header class="account-header">
       <div class="min-w-0"><p class="text-xs text-slate-400">บันทึกเงินของคุณ</p><p class="text-lg font-bold tracking-tight">Moneybase</p></div>
       <div v-if="lineDisplayName && !isAdminMode" :title="lineDisplayName" class="account-badge"><span aria-hidden="true">👤</span><span class="truncate">{{ lineDisplayName }}</span></div>
@@ -22,22 +33,26 @@
     <!-- 🌟 ส่วนเนื้อหาหลัก 🌟 -->
     <main ref="appScroll" class="app-scroll flex-1 min-h-0 overflow-y-auto scroll-smooth" @touchstart.passive="onPullStart" @touchmove.passive="onPullMove" @touchend="onPullEnd" @touchcancel="onPullCancel">
       <div v-if="currentTab === 'home' && (pullDistance > 0 || pullRefreshing)" class="pointer-events-none sticky top-0 z-30 h-0 flex justify-center" role="status" aria-live="polite">
-        <div class="mt-2 rounded-full border border-sky-400/30 bg-slate-900/95 px-4 py-2 text-xs font-semibold text-sky-100 shadow-lg" :style="{ transform: `translateY(${Math.min(pullDistance, 72)}px)` }">
+        <div class="mt-2 rounded-full border border-sky-400/30 bg-slate-900/95 px-4 py-2 text-xs font-semibold text-sky-100 shadow-lg" :style="{ transform: `translateY(${Math.max(0, pullDistance - 48)}px)` }">
           <span class="inline-block mr-1" :class="{ 'animate-spin': pullRefreshing }">↻</span>
           {{ pullRefreshing ? 'กำลังรีเฟรช…' : pullDistance >= 64 ? 'ปล่อยเพื่อรีเฟรช' : 'ดึงลงเพื่อรีเฟรช' }}
         </div>
       </div>
-      <div v-show="currentTab === 'home'" class="px-4 pt-4">
-        <section class="balance-card mb-5">
+      <div v-show="currentTab === 'home'" class="px-4 pt-4 pull-body" :style="pullStyle">
+        <!-- ปัดซ้าย/ขวาที่การ์ดเพื่อเปลี่ยนเดือน -->
+        <section ref="balanceCard" class="balance-card spring-back mb-5" :style="monthSwipe.style.value" v-on="monthSwipe.handlers">
           <div class="flex items-center justify-between gap-3 mb-5">
-            <div class="flex items-center gap-2 text-sm font-semibold"><button @click="changeMonth(-1)" aria-label="เดือนก่อนหน้า" class="month-arrow">‹</button><span>{{ monthDisplay }}</span><button @click="changeMonth(1)" aria-label="เดือนถัดไป" class="month-arrow">›</button></div>
+            <div class="flex items-center gap-2 text-sm font-semibold"><button @click="changeMonth(-1)" aria-label="เดือนก่อนหน้า" class="month-arrow">‹</button><span :key="monthDisplay" class="month-label" :style="{ '--from': monthDirection * 14 + 'px' }">{{ monthDisplay }}</span><button @click="changeMonth(1)" aria-label="เดือนถัดไป" class="month-arrow">›</button></div>
             <button @click="isSummaryOpen = true" class="rounded-full bg-slate-900 text-white px-4 py-2 text-xs font-semibold">ดูสรุป ↗</button>
           </div>
           <p class="text-sm text-slate-700">ยอดเงินคงเหลือรวม</p>
-          <p class="balance-amount mt-1">{{ summaryMoney(totalBalance) }} <span class="text-lg font-medium">฿</span></p>
-          <div class="grid grid-cols-2 gap-4 mt-5 pt-4 border-t border-slate-900/15">
-            <div><p class="text-xs text-slate-700">รายรับเดือนนี้</p><p class="text-lg font-bold mt-1 text-emerald-900 break-words">{{ summaryMoney(totalIncome) }} ฿</p></div>
-            <div><p class="text-xs text-slate-700">รายจ่ายเดือนนี้</p><p class="text-lg font-bold mt-1 text-red-700 break-words">{{ summaryMoney(totalExpense) }} ฿</p></div>
+          <div v-if="showSkeleton && !shownMonth" class="skeleton skeleton-on-yellow h-10 w-3/5 mt-1" aria-hidden="true"></div>
+          <p v-else class="balance-amount relative mt-1"><RollingNumber appear :text="summaryMoney(totalBalance)" /> <span class="text-lg font-medium">฿</span>
+            <Transition name="delta"><span v-if="balanceDelta" :key="balanceDelta.id" class="balance-delta" :class="balanceDelta.amount > 0 ? 'bg-emerald-800' : 'bg-red-700'">{{ balanceDelta.amount > 0 ? '▲ +' : '▼ -' }}{{ summaryMoney(Math.abs(balanceDelta.amount)) }}</span></Transition>
+          </p>
+          <div class="grid grid-cols-2 gap-4 mt-5 pt-4 border-t border-slate-900/15 transition-opacity duration-200" :class="{ 'opacity-40': showSkeleton }">
+            <div><p class="text-xs text-slate-700">รายรับเดือนนี้</p><p class="text-lg font-bold mt-1 text-emerald-900 break-words"><RollingNumber :text="summaryMoney(totalIncome)" /> ฿</p></div>
+            <div><p class="text-xs text-slate-700">รายจ่ายเดือนนี้</p><p class="text-lg font-bold mt-1 text-red-700 break-words"><RollingNumber :text="summaryMoney(totalExpense)" /> ฿</p></div>
           </div>
         </section>
         <FinanceTools v-if="lineDisplayName || isAdminMode" ref="financeTools" :key="userId" :user-id="userId" :month="financeMonth" :api-base="API_BASE_URL" :auth-headers="financeHeaders" :revision="financeRevision" @changed="fetchMonthData" @busy="financeBusy = $event" @go-bills="currentTab = 'bills'" />
@@ -46,20 +61,34 @@
       <Transition name="fade" mode="out-in">
         
         <!-- 🏠 แท็บหน้าแรก -->
-        <section v-if="currentTab === 'home'" key="home" class="p-4">
+        <section v-if="currentTab === 'home'" key="home" class="p-4 pull-body" :style="pullStyle">
           <h2 class="text-sm font-semibold text-slate-300 mb-3">รายการประจำเดือน</h2>
 
-          <div v-if="isLoading" class="flex flex-col items-center justify-center py-16 text-sky-400 gap-3">
-            <svg class="animate-spin h-10 w-10 text-brand-yellow" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-            <span class="animate-pulse font-medium">กำลังซิงค์ข้อมูล...</span>
+          <div v-if="showSkeleton" role="status">
+            <p class="text-xs text-slate-400 mb-3">{{ loadingSlow ? 'เซิร์ฟเวอร์ตอบช้ากว่าปกติ รออีกสักครู่นะครับ…' : `กำลังดึงรายการและรวมยอดของ ${monthDisplay}…` }}</p>
+            <div v-for="day in 2" :key="day" class="mb-4" aria-hidden="true">
+              <div class="skeleton h-5 w-14 mb-2 ml-1"></div>
+              <div class="bg-brand-card p-4 rounded-2xl border border-slate-700/40">
+                <div v-for="row in 3" :key="row" class="flex items-center justify-between gap-6 py-3">
+                  <div class="flex-1"><div class="skeleton h-4" :style="{ width: 45 + row * 12 + '%' }"></div><div class="skeleton h-3 w-1/4 mt-2"></div></div>
+                  <div class="skeleton h-4 w-20"></div>
+                </div>
+              </div>
+            </div>
           </div>
-          
+
+          <div v-else-if="loadFailed" class="flex flex-col items-center justify-center py-16 text-slate-300 gap-4">
+            <span>โหลดรายการของ {{ monthDisplay }} ไม่สำเร็จ</span>
+            <button type="button" @click="fetchMonthData()" class="press min-h-[44px] rounded-xl bg-slate-700 px-6 font-bold text-white">ลองใหม่</button>
+          </div>
+
           <div v-else-if="groupedRecords.length === 0" class="flex flex-col items-center justify-center py-16 text-slate-400 gap-2">
             <span class="text-4xl">🍃</span>
             <span>ยังไม่มีรายการในเดือนนี้</span>
           </div>
           
-          <div v-else v-for="group in groupedRecords" :key="group.date" class="transaction-day mt-4">
+          <template v-else>
+          <div v-for="(group, index) in groupedRecords" :key="group.date" class="transaction-day stagger mt-4" :style="{ '--i': Math.min(index, 8) }">
             <div class="day-heading">
               <div class="text-[10px] uppercase tracking-wider font-bold opacity-80">วันที่</div>
               <div class="text-2xl font-black">{{ group.day }}</div>
@@ -70,7 +99,8 @@
                 <span v-if="group.income > 0" class="text-green-400 bg-green-400/10 px-2 py-0.5 rounded">↑ {{ group.income.toLocaleString('th-TH') }}</span>
               </div>
               
-              <div v-for="item in group.items" :key="item.id" class="transaction-row">
+              <TransitionGroup name="row">
+              <div v-for="item in group.items" :key="item.id" class="transaction-row" :class="{ 'row-fresh': freshIds.has(String(item.id)) }">
                 <div>
                   <p class="text-white font-medium text-sm break-words">
                     <span v-if="item.type === 'ย้ายเงิน'">🔄 ย้ายเงิน</span>
@@ -79,6 +109,7 @@
                     <span v-else-if="item.type === WRITE_OFF">✂️ ตัดหนี้: {{ item.category }}</span>
                     <span v-else>{{ item.category }}</span>
                     <span class="text-[10px] text-slate-400 ml-2 font-normal bg-slate-800 px-1.5 py-0.5 rounded" v-if="item.time && item.time !== '-'">{{ item.time.substring(0,5) }} น.</span>
+                    <span v-if="freshIds.has(String(item.id))" class="text-[10px] ml-2 font-bold bg-brand-yellow text-slate-900 px-1.5 py-0.5 rounded">ใหม่</span>
                   </p>
                   <p class="text-slate-400 text-xs mt-1 break-words">
                     <template v-if="item.type === 'ย้ายเงิน'">{{ item.account }} ➡️ {{ item.category }}</template>
@@ -95,8 +126,10 @@
                   <button @click="deleteRecord(item)" aria-label="ลบรายการ" class="row-action text-slate-400 hover:text-red-400">×</button>
                 </div>
               </div>
+              </TransitionGroup>
             </div>
           </div>
+          </template>
         </section>
 
         <!-- 📅 แท็บปฏิทินออมเงิน -->
@@ -120,7 +153,7 @@
             <div class="flex justify-between items-end mb-4">
               <div>
                 <div class="text-xs text-sky-200">ยอดเงินที่ยังขาด{{ simulatedIncome > 0 ? ' (หลังจำลอง)' : '' }}</div>
-                <div class="text-3xl font-black tracking-tight">{{ calData.displayGap > 0 ? calData.displayGap.toLocaleString('th-TH', {minimumFractionDigits: 2}) : '0' }} ฿</div>
+                <div class="text-3xl font-black tracking-tight"><RollingNumber appear :text="calData.displayGap > 0 ? calData.displayGap.toLocaleString('th-TH', {minimumFractionDigits: 2}) : '0'" /> ฿</div>
               </div>
               <div class="text-right">
                 <div class="text-xs text-sky-200">ต้องเก็บ{{ calData.isCurrentMonth ? 'พรุ่งนี้' : 'ต่อวัน' }}</div>
@@ -208,10 +241,10 @@
           </div>
           <div class="bg-gradient-to-br from-violet-500 to-indigo-600 rounded-2xl p-6 shadow-lg mb-5 text-white text-center">
             <div class="text-sm font-medium mb-1 opacity-90">ยอดเงินที่ยังค้างรวม</div>
-            <div class="text-4xl font-black tracking-tight">{{ totalDebtors.toLocaleString('th-TH') }} ฿</div>
+            <div class="text-4xl font-black tracking-tight"><RollingNumber appear :text="totalDebtors.toLocaleString('th-TH')" /> ฿</div>
           </div>
 
-          <button @click="openForm('debtor')" class="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white py-4 rounded-2xl font-bold text-lg mb-6 active:scale-95 transition-all shadow-[0_4px_20px_rgba(124,58,237,0.4)] flex justify-center items-center gap-2 hover:brightness-110">
+          <button @click="openForm('debtor')" class="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white py-4 rounded-2xl font-bold text-lg mb-6 press shadow-[0_4px_20px_rgba(124,58,237,0.4)] flex justify-center items-center gap-2 hover:brightness-110">
             <svg class="w-6 h-6 fill-white" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             จดให้ยืม / ได้คืน
           </button>
@@ -232,7 +265,7 @@
             <span class="text-4xl">😇</span>
             <span>ไม่มีใครยืมเงินคุณเลย ยอดเยี่ยม!</span>
           </div>
-          <button v-else v-for="d in visibleDebtorsList" :key="d.name" type="button" @click="openDebtorDetail(d.name)" :aria-label="`ดูรายการของ ${d.name}`" class="block w-full text-left bg-brand-card rounded-2xl p-4 mb-3 border-l-4 border-violet-500 shadow-sm hover:translate-x-1 active:scale-[0.98] transition-transform">
+          <button v-else v-for="(d, index) in visibleDebtorsList" :key="d.name" type="button" :style="{ '--i': Math.min(index, 8) }" @click="openDebtorDetail(d.name)" :aria-label="`ดูรายการของ ${d.name}`" class="stagger block w-full text-left bg-brand-card rounded-2xl p-4 mb-3 border-l-4 border-violet-500 shadow-sm hover:translate-x-1 active:scale-[0.98] transition-transform">
             <div class="flex items-center gap-4">
               <div class="bg-violet-500/20 text-violet-400 p-2.5 rounded-xl text-xl">👤</div>
               <div class="min-w-0 flex-1">
@@ -282,10 +315,10 @@
           </div>
           <div class="bg-gradient-to-br from-amber-500 to-orange-600 rounded-2xl p-6 shadow-lg mb-4 text-white text-center">
             <div class="text-sm font-medium mb-1 opacity-90">ยอดบิลชำระแล้วเดือนนี้</div>
-            <div class="text-4xl font-black tracking-tight">{{ billsData.totalPaid.toLocaleString('th-TH') }} ฿</div>
+            <div class="text-4xl font-black tracking-tight"><RollingNumber appear :text="billsData.totalPaid.toLocaleString('th-TH')" /> ฿</div>
           </div>
 
-          <button @click="openForm('bill')" class="w-full bg-gradient-to-r from-orange-500 to-amber-500 text-white py-4 rounded-2xl font-bold text-lg mb-6 active:scale-95 transition-all shadow-[0_4px_20px_rgba(245,158,11,0.4)] flex justify-center items-center gap-2 hover:brightness-110">
+          <button @click="openForm('bill')" class="w-full bg-gradient-to-r from-orange-500 to-amber-500 text-white py-4 rounded-2xl font-bold text-lg mb-6 press shadow-[0_4px_20px_rgba(245,158,11,0.4)] flex justify-center items-center gap-2 hover:brightness-110">
             <svg class="w-6 h-6 fill-white" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             จดบิลเพิ่ม
           </button>
@@ -301,7 +334,7 @@
             </div>
 
             <h3 class="text-sm font-bold mb-3 text-red-400 flex items-center gap-2"><span class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span> ยอดค้างชำระ ({{ billsData.totalUnpaid.toLocaleString('th-TH') }} ฿)</h3>
-            <div v-for="b in billsData.unpaid" :key="b.id" class="bg-brand-card rounded-xl p-3 mb-3 flex justify-between items-center border-l-4 border-red-500 shadow-sm active:scale-[0.98] transition-transform">
+            <div v-for="(b, index) in billsData.unpaid" :key="b.id" :style="{ '--i': Math.min(index, 8) }" class="stagger bg-brand-card rounded-xl p-3 mb-3 flex justify-between items-center border-l-4 border-red-500 shadow-sm active:scale-[0.98] transition-transform">
               <div class="flex items-center gap-3 flex-1 cursor-pointer" @click="payUnpaidBill(b)">
                 <div class="bg-red-500/20 text-red-400 p-2.5 rounded-xl text-lg">⏳</div>
                 <div>
@@ -311,14 +344,14 @@
               </div>
               <div class="flex items-center gap-3">
                 <div class="text-red-400 font-bold text-base">{{ b.amount.toLocaleString('th-TH') }} ฿</div>
-                <button @click="deleteRecord(b)" class="text-slate-600 hover:text-red-500 p-1.5 bg-slate-800/50 hover:bg-red-500/10 rounded-lg active:scale-75 transition-all">🗑️</button>
+                <button @click="deleteRecord(b)" class="text-slate-600 hover:text-red-500 p-1.5 bg-slate-800/50 hover:bg-red-500/10 rounded-lg active:scale-75 transition-all min-w-[44px] min-h-[44px]" aria-label="ลบบิล">🗑️</button>
               </div>
             </div>
           </div>
 
           <h3 class="text-sm font-bold mb-3 mt-6 text-green-400 flex items-center gap-2"><span class="w-2 h-2 bg-green-500 rounded-full"></span> ชำระไปแล้ว</h3>
           <div v-if="billsData.paid.length === 0" class="text-center text-slate-500 py-6 text-sm">ยังไม่มีการจ่ายบิลในเดือนนี้</div>
-          <div v-else v-for="b in billsData.paid" :key="b.id" class="bg-brand-card rounded-xl p-3 mb-2 flex justify-between items-center border-l-4 border-green-500 opacity-70 hover:opacity-100 transition-opacity">
+          <div v-else v-for="b in billsData.paid" :key="b.id" class="bg-brand-card rounded-xl p-3 mb-2 flex justify-between items-center border-l-4 border-green-500 opacity-70 hover:opacity-100 transition-opacity" :class="{ 'row-fresh': freshIds.has(String(b.id)) }">
             <div class="flex items-center gap-3 flex-1">
               <div class="bg-green-500/20 text-green-400 p-2.5 rounded-xl text-lg">✅</div>
               <div>
@@ -328,7 +361,7 @@
             </div>
             <div class="flex items-center gap-3">
               <div class="text-white font-bold">{{ b.amount.toLocaleString('th-TH') }} ฿</div>
-              <button @click="deleteRecord(b)" class="text-slate-600 hover:text-red-500 p-1 bg-slate-800/50 rounded-lg active:scale-75 transition-all">🗑️</button>
+              <button @click="deleteRecord(b)" class="text-slate-600 hover:text-red-500 p-1 bg-slate-800/50 rounded-lg active:scale-75 transition-all min-w-[44px] min-h-[44px]" aria-label="ลบบิล">🗑️</button>
             </div>
           </div>
         </section>
@@ -336,7 +369,7 @@
     </main>
 
     <!-- 🌟 หน้าต่างสรุป (Modal) แบบ Slide-up -->
-    <Transition name="slide-up">
+    <Transition name="summary" @enter="onSummaryEnter" @leave="onSummaryLeave">
       <div v-if="isSummaryOpen" class="fixed inset-0 bg-brand-bg z-50 flex flex-col">
         <div class="bg-brand-yellow p-4 pt-safe flex items-end justify-between shadow-md relative z-10">
           <button @click="isSummaryOpen = false" class="text-slate-800 font-bold px-2 py-1 active:scale-90 transition-transform flex items-center gap-1">
@@ -353,7 +386,7 @@
             </div>
 
             <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
-              <div class="col-span-2 lg:col-span-1 bg-brand-yellow text-slate-900 rounded-2xl p-5">
+              <div data-shared-balance class="col-span-2 lg:col-span-1 relative z-10 bg-brand-yellow text-slate-900 rounded-2xl p-5">
                 <p class="text-sm font-semibold">💰 เงินคงเหลือรวม</p>
                 <p class="text-3xl sm:text-4xl font-extrabold tracking-tight mt-3 break-words">{{ summaryMoney(totalBalance) }} <span class="text-base">฿</span></p>
                 <p class="text-xs mt-3 text-slate-700">ยอดสะสมทุกบัญชี</p>
@@ -373,8 +406,8 @@
             <section class="bg-brand-card border border-slate-700/50 rounded-2xl p-5">
               <h3 class="font-bold mb-4">รายรับและรายจ่าย</h3>
               <div class="grid sm:grid-cols-3 gap-5">
-                <div><div class="flex justify-between gap-2 text-sm"><span class="text-slate-300">รับเข้า</span><strong class="text-green-400">{{ summaryMoney(totalIncome) }} ฿</strong></div><div class="h-2 bg-slate-800 rounded-full mt-3 overflow-hidden"><div class="h-full bg-green-400 rounded-full" :style="{width: incWidth + '%'}"></div></div></div>
-                <div><div class="flex justify-between gap-2 text-sm"><span class="text-slate-300">จ่ายออก</span><strong class="text-red-400">{{ summaryMoney(totalExpense) }} ฿</strong></div><div class="h-2 bg-slate-800 rounded-full mt-3 overflow-hidden"><div class="h-full bg-red-400 rounded-full" :style="{width: expWidth + '%'}"></div></div></div>
+                <div><div class="flex justify-between gap-2 text-sm"><span class="text-slate-300">รับเข้า</span><strong class="text-green-400">{{ summaryMoney(totalIncome) }} ฿</strong></div><div class="h-2 bg-slate-800 rounded-full mt-3 overflow-hidden"><div class="h-full bg-green-400 rounded-full bar-grow" :style="{width: incWidth + '%'}"></div></div></div>
+                <div><div class="flex justify-between gap-2 text-sm"><span class="text-slate-300">จ่ายออก</span><strong class="text-red-400">{{ summaryMoney(totalExpense) }} ฿</strong></div><div class="h-2 bg-slate-800 rounded-full mt-3 overflow-hidden"><div class="h-full bg-red-400 rounded-full bar-grow" :style="{width: expWidth + '%'}"></div></div></div>
                 <div class="rounded-xl bg-slate-800/60 p-3 sm:-mt-2"><p class="text-xs text-slate-300">{{ totalIncome >= totalExpense ? 'รับมากกว่าจ่าย' : 'จ่ายมากกว่ารับ' }}</p><p class="text-xl font-bold mt-1" :class="totalIncome >= totalExpense ? 'text-green-400' : 'text-red-400'">{{ summaryMoney(Math.abs(totalIncome - totalExpense)) }} ฿</p></div>
               </div>
               <p class="text-xs text-slate-400 mt-4">เฉพาะรายจ่ายทั่วไป เฉลี่ย {{ summaryMoney(avgDailyGeneral) }} ฿/วัน · ไม่รวมบิลและเงินให้ยืม</p>
@@ -398,7 +431,7 @@
                 <p v-if="!sortedCategories.length" class="py-6 text-center text-sm text-slate-400">ยังไม่มีรายจ่ายในเดือนนี้</p>
                 <div v-for="(cat, index) in (showAllSummaryCategories ? sortedCategories : sortedCategories.slice(0, 5))" :key="cat.name" class="mb-5 last:mb-0">
                   <div class="flex justify-between gap-3 text-sm items-start"><span class="min-w-0 break-words"><span class="text-slate-500 mr-2">{{ index + 1 }}</span>{{ cat.name }}</span><span class="font-semibold text-right shrink-0">{{ summaryMoney(cat.amount) }} ฿<span class="block text-xs font-normal text-slate-400 mt-1">{{ cat.percent }}%</span></span></div>
-                  <div class="h-2 rounded-full bg-slate-800 mt-2 overflow-hidden"><div class="h-full rounded-full bg-brand-yellow" :style="{width: Math.min(100, Math.max(0, cat.percent)) + '%'}"></div></div>
+                  <div class="h-2 rounded-full bg-slate-800 mt-2 overflow-hidden"><div class="h-full rounded-full bar-grow" :class="index === 0 ? 'bg-brand-yellow' : 'bg-slate-500'" :style="{width: Math.min(100, Math.max(0, cat.percent)) + '%', '--i': Math.min(index, 8)}"></div></div>
                 </div>
                 <button v-if="sortedCategories.length > 5" @click="showAllSummaryCategories = !showAllSummaryCategories" class="w-full text-sm text-sky-400 py-2 mt-2 rounded-lg hover:bg-slate-800">{{ showAllSummaryCategories ? 'แสดง 5 อันดับแรก' : 'ดูทั้งหมด (' + sortedCategories.length + ' หมวด)' }}</button>
               </section>
@@ -426,8 +459,8 @@
     </Transition>
 
     <!-- 🌟 หน้าต่างจดบันทึก (Form Modal) แบบ Slide-up 🌟 -->
-    <Transition name="slide-up">
-      <div v-if="isFormOpen" class="fixed inset-0 bg-brand-bg z-50 flex flex-col">
+    <Transition name="reveal">
+      <div v-if="isFormOpen" :style="{ '--ox': formOrigin.x + 'px', '--oy': formOrigin.y + 'px' }" class="form-screen fixed inset-0 bg-brand-bg z-50 flex flex-col">
         <div class="bg-brand-yellow pt-safe shadow-md relative z-10">
           <div class="px-4 py-3 flex justify-between items-center">
             <button @click="isFormOpen = false" class="text-slate-800 font-bold active:scale-90 transition-transform">✕ ยกเลิก</button>
@@ -436,11 +469,7 @@
           </div>
           <!-- แท็บชนิดของฟอร์ม -->
           <div v-if="!editingBillId" class="flex overflow-x-auto whitespace-nowrap hide-scrollbar px-2 pb-0">
-            <button @click="formType = 'expense'" :class="formType==='expense' ? 'bg-brand-bg text-white' : 'text-slate-700 hover:text-slate-900'" class="px-3 py-3 rounded-t-2xl font-bold text-xs sm:text-sm transition-all duration-300 flex-1 text-center">รายจ่าย</button>
-            <button @click="formType = 'income'" :class="formType==='income' ? 'bg-brand-bg text-white' : 'text-slate-700 hover:text-slate-900'" class="px-3 py-3 rounded-t-2xl font-bold text-xs sm:text-sm transition-all duration-300 flex-1 text-center">รายรับ</button>
-            <button @click="formType = 'transfer'" :class="formType==='transfer' ? 'bg-brand-bg text-white' : 'text-slate-700 hover:text-slate-900'" class="px-3 py-3 rounded-t-2xl font-bold text-xs sm:text-sm transition-all duration-300 flex-1 text-center">ย้ายเงิน</button>
-            <button @click="formType = 'bill'" :class="formType==='bill' ? 'bg-brand-bg text-white' : 'text-slate-700 hover:text-slate-900'" class="px-3 py-3 rounded-t-2xl font-bold text-xs sm:text-sm transition-all duration-300 flex-1 text-center">บิล</button>
-            <button @click="formType = 'debtor'" :class="formType==='debtor' ? 'bg-brand-bg text-white' : 'text-slate-700 hover:text-slate-900'" class="px-3 py-3 rounded-t-2xl font-bold text-xs sm:text-sm transition-all duration-300 flex-1 text-center">คนยืม</button>
+            <button v-for="t in formTabs" :key="t.key" type="button" @click="formType = t.key" :aria-pressed="formType === t.key" :class="formType === t.key ? 'bg-brand-bg text-white' : 'text-slate-700 hover:text-slate-900'" class="min-h-[44px] px-3 py-3 rounded-t-2xl font-bold text-xs sm:text-sm transition-colors duration-200 flex-1 text-center">{{ t.label }}</button>
           </div>
         </div>
 
@@ -448,7 +477,7 @@
           <div class="text-sky-400 font-medium text-sm text-center mb-2 bg-sky-500/10 py-1.5 rounded-full">{{ formDateDisplay }}</div>
           
           <div class="bg-brand-card p-6 rounded-3xl flex items-center gap-4 shadow-sm border border-slate-700/50 transition-colors focus-within:border-brand-yellow/50 focus-within:bg-slate-800/80">
-            <div class="text-4xl font-bold" :class="formIconColor">{{ formIcon }}</div>
+            <div :key="formType" class="form-icon text-4xl font-bold" :class="formIconColor">{{ formIcon }}</div>
             <NumberField ref="amountField" v-model="formAmount" label="จำนวนเงิน (บาท)" placeholder="0" class="bg-transparent border-none outline-none text-white text-5xl w-full min-w-0 font-bold placeholder:text-slate-600 tracking-tight caret-yellow-400" />
             <div class="text-slate-500 text-3xl font-light">฿</div>
           </div>
@@ -478,9 +507,9 @@
               <div class="text-[11px] text-slate-400 mb-2">เลือกได้หลายรายการ ยอดคืนจะหักรายการที่เก่าที่สุดก่อน</div>
               <div v-if="!debtorRecords" class="text-xs text-slate-400 py-2">กำลังโหลดรายการยืม...</div>
               <div v-else-if="repayLoans.length === 0" class="text-xs text-slate-400 py-2">ไม่มีรายการยืมที่ยังค้าง</div>
-              <div v-else role="group" aria-label="รายการยืมที่คืน" class="flex flex-col gap-2 max-h-56 overflow-y-auto hide-scrollbar">
+              <div v-else role="group" aria-label="รายการยืมที่คืน" class="flex flex-col gap-2 max-h-56 overflow-y-auto hide-scrollbar snap-y snap-proximity">
                 <button v-for="loan in repayLoans" :key="loan.id" type="button" role="checkbox" :aria-checked="formRepaysIds.includes(String(loan.id))" @click="toggleRepayLoan(loan)"
-                  class="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left border transition-colors"
+                  class="snap-start shrink-0 flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left border transition-colors"
                   :class="formRepaysIds.includes(String(loan.id)) ? 'border-violet-400 bg-violet-500/15' : 'border-slate-700 bg-brand-bg'">
                   <span class="w-5 h-5 shrink-0 rounded-md border flex items-center justify-center text-xs font-black"
                     :class="formRepaysIds.includes(String(loan.id)) ? 'bg-violet-500 border-violet-400 text-white' : 'border-slate-500 text-transparent'">✓</span>
@@ -524,9 +553,14 @@
             <p class="mt-2 text-xs text-slate-500">รองรับ JPG, PNG, WebP (รูปใหญ่จะถูกย่อให้อัตโนมัติ)</p>
           </div>
 
-          <button :disabled="pendingWrites > 0" @click="saveRecord" class="w-full bg-blue-600 hover:bg-blue-500 text-white py-4 rounded-2xl font-bold text-lg mt-auto active:scale-95 transition-all shadow-lg flex justify-center items-center gap-2">
-            {{ editingBillId ? 'ยืนยันการชำระ' : 'บันทึกข้อมูล' }}
-          </button>
+          <div class="save-dock">
+            <button type="button" :disabled="pendingWrites > 0" @click="saveRecord" class="save-button press" :class="{ 'is-saving': saveState === 'saving', 'is-done': saveState === 'done' }" :aria-label="saveState === 'idle' ? undefined : saveStage">
+              <span v-if="saveState === 'idle'">{{ editingBillId ? 'ยืนยันการชำระ' : 'บันทึกข้อมูล' }}</span>
+              <span v-else-if="saveState === 'saving'" class="save-spinner" aria-hidden="true"></span>
+              <svg v-else viewBox="0 0 24 24" aria-hidden="true" class="w-8 h-8 fill-none stroke-white stroke-[3]"><path class="check-draw" pathLength="1" d="M5 13l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <p v-if="saveState !== 'idle'" role="status" class="mt-2 text-center text-xs text-slate-300">{{ saveStage }}</p>
+          </div>
         </div>
       </div>
     </Transition>
@@ -534,7 +568,7 @@
     <!-- 🌟 ปุ่มลอย (FAB) ซ่อนออโต้เมื่ออยู่หน้าคนยืมและบิล 🌟 -->
     <Transition name="fade">
       <div v-if="!isFormOpen && !isSummaryOpen && (currentTab === 'home' || currentTab === 'calendar')" class="entry-dock shrink-0 flex px-4 py-2 bg-brand-bg border-t border-slate-700/40">
-        <button @click="openForm('expense')" class="w-full bg-brand-blue text-white px-5 py-3 rounded-xl font-semibold flex justify-center items-center gap-2 hover:bg-blue-500">
+        <button @click="openForm('expense')" class="press w-full min-h-[52px] bg-brand-blue text-white px-5 py-3 rounded-xl font-semibold flex justify-center items-center gap-2 hover:bg-blue-500">
           <svg class="w-5 h-5 stroke-white fill-none stroke-[2.5]" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
           จดเพิ่ม
         </button>
@@ -544,33 +578,22 @@
     <!-- 🌟 Bottom Nav แบบ Smooth -->
     <Transition name="fade">
       <nav v-if="!isFormOpen && !isSummaryOpen" class="bottom-navigation bg-white text-slate-400 flex shrink-0 w-full">
-        <div @click="currentTab = 'home'" :class="{'text-brand-blue': currentTab === 'home'}" class="flex-1 flex flex-col items-center justify-center cursor-pointer transition-all active:scale-75 hover:bg-slate-50 rounded-tl-3xl relative">
-          <div v-if="currentTab === 'home'" class="absolute top-0 w-8 h-1 bg-brand-blue rounded-b-full"></div>
-          <svg class="w-6 h-6 mb-1 stroke-current fill-none stroke-[2.5] transition-transform" :class="{'scale-110': currentTab === 'home'}" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-          <span class="text-[10px] font-bold transition-all" :class="{'scale-110': currentTab === 'home'}">หน้าแรก</span>
-        </div>
-        <div @click="currentTab = 'calendar'" :class="{'text-brand-blue': currentTab === 'calendar'}" class="flex-1 flex flex-col items-center justify-center cursor-pointer transition-all active:scale-75 hover:bg-slate-50 relative">
-          <div v-if="currentTab === 'calendar'" class="absolute top-0 w-8 h-1 bg-brand-blue rounded-b-full"></div>
-          <svg class="w-6 h-6 mb-1 stroke-current fill-none stroke-[2.5] transition-transform" :class="{'scale-110': currentTab === 'calendar'}" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-          <span class="text-[10px] font-bold transition-all" :class="{'scale-110': currentTab === 'calendar'}">ปฏิทิน</span>
-        </div>
-        <div @click="currentTab = 'debtors'" :class="{'text-brand-blue': currentTab === 'debtors'}" class="flex-1 flex flex-col items-center justify-center cursor-pointer transition-all active:scale-75 hover:bg-slate-50 relative">
-          <div v-if="currentTab === 'debtors'" class="absolute top-0 w-8 h-1 bg-brand-blue rounded-b-full"></div>
-          <svg class="w-6 h-6 mb-1 stroke-current fill-none stroke-[2.5] transition-transform" :class="{'scale-110': currentTab === 'debtors'}" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
-          <span class="text-[10px] font-bold transition-all" :class="{'scale-110': currentTab === 'debtors'}">คนยืม</span>
-        </div>
-        <div @click="currentTab = 'bills'" :class="{'text-brand-blue': currentTab === 'bills'}" class="flex-1 flex flex-col items-center justify-center cursor-pointer transition-all active:scale-75 hover:bg-slate-50 rounded-tr-3xl relative">
-          <div v-if="currentTab === 'bills'" class="absolute top-0 w-8 h-1 bg-brand-blue rounded-b-full"></div>
-          <svg class="w-6 h-6 mb-1 stroke-current fill-none stroke-[2.5] transition-transform" :class="{'scale-110': currentTab === 'bills'}" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-          <span class="text-[10px] font-bold transition-all" :class="{'scale-110': currentTab === 'bills'}">บิล</span>
-        </div>
+        <div class="nav-indicator" :style="{ transform: `translateX(${tabIndex * 100}%)` }" aria-hidden="true"><i :key="currentTab"></i></div>
+        <button v-for="t in navTabs" :key="t.key" type="button" @click="currentTab = t.key" :aria-current="currentTab === t.key ? 'page' : undefined" :class="{ 'text-brand-blue': currentTab === t.key }" class="nav-button">
+          <span class="relative">
+            <svg class="w-6 h-6 mb-1 stroke-current fill-none stroke-[2.5]" :class="{ 'nav-icon-on': currentTab === t.key }" viewBox="0 0 24 24" v-html="t.icon"></svg>
+            <span v-if="t.key === 'bills' && billsData.unpaid.length" class="nav-badge">{{ billsData.unpaid.length }}<span class="sr-only"> บิลค้างชำระ</span></span>
+          </span>
+          <span class="text-[11px] font-bold">{{ t.label }}</span>
+        </button>
       </nav>
     </Transition>
   </div>
 
   <!-- 🔐 Modal ใส่ PIN แอดมิน 4 ตัว -->
+  <Transition name="pop" @enter="growFromTap">
   <div v-if="showPinModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div role="dialog" aria-modal="true" aria-labelledby="admin-pin-title" class="bg-gray-900 border border-gray-800 w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl p-6 text-center shadow-2xl animate-fade-in">
+    <div role="dialog" aria-modal="true" aria-labelledby="admin-pin-title" class="bg-gray-900 border border-gray-800 w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl p-6 text-center shadow-2xl pop-panel">
       <div class="w-12 h-12 bg-yellow-500/10 text-yellow-400 rounded-full flex items-center justify-center mx-auto mb-3 text-xl font-bold">🔐</div>
       <h3 id="admin-pin-title" class="text-white text-lg font-bold mb-1">ใส่รหัสแอดมิน</h3>
       <p class="text-gray-400 text-sm mb-5">กดรหัส 4 ตัว ระบบจะตรวจให้ทันที</p>
@@ -592,11 +615,13 @@
       <button type="button" @click="closePinModal" class="mt-4 w-full min-h-[44px] bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-sm font-medium transition">ยกเลิก</button>
     </div>
   </div>
+  </Transition>
   <!-- 🤝 รายละเอียดคนยืมรายคน -->
-  <Transition name="slide-up">
+  <Transition name="sheet">
     <div v-if="debtorDetailName" class="fixed inset-0 z-[70] bg-black/60 flex items-end justify-center" @click.self="debtorDetailName = ''">
-      <div role="dialog" :aria-label="`รายการของ ${debtorDetailName}`" class="w-full max-w-[480px] max-h-[85vh] flex flex-col bg-brand-bg rounded-t-3xl border-t border-slate-700 shadow-2xl">
-        <div class="flex items-center gap-3 px-5 pt-5 pb-3">
+      <div :ref="debtorSheet.panel" role="dialog" :aria-label="`รายการของ ${debtorDetailName}`" :style="debtorSheet.style.value" class="sheet-panel w-full max-w-[480px] max-h-[85vh] flex flex-col bg-brand-bg rounded-t-3xl border-t border-slate-700">
+        <!-- ลากแถบนี้ลง หรือสะบัดลง เพื่อปิด -->
+        <div class="sheet-handle flex items-center gap-3 px-5 pt-6 pb-3" v-on="debtorSheet.handlers">
           <div class="bg-violet-500/20 text-violet-400 p-2.5 rounded-xl text-xl">👤</div>
           <form v-if="renamingDebtor" @submit.prevent="renameDebtor" class="min-w-0 flex-1 flex gap-2">
             <input ref="renameInput" v-model="renameDraft" maxlength="120" aria-label="ชื่อใหม่" class="min-w-0 flex-1 rounded-xl bg-brand-card px-3 py-2 text-white outline-none border border-violet-500/60">
@@ -610,7 +635,11 @@
         </div>
         <div v-if="renamingDebtor" class="px-5 pb-3 -mt-1 text-[11px] text-slate-400">ชื่อใหม่จะเปลี่ยนในทุกรายการยืม คืน และตัดหนี้ของคนนี้<span v-if="renameMerges" class="text-yellow-300"> · มีชื่อ "{{ renameDraft.trim() }}" อยู่แล้ว จะรวมเป็นคนเดียวกัน</span></div>
 
-        <div v-if="!debtorDetail" class="py-16 text-center text-slate-400">กำลังโหลดรายการ...</div>
+        <div v-if="!debtorDetail" role="status" class="px-5 pb-8">
+          <span class="sr-only">กำลังโหลดรายการ...</span>
+          <div class="grid grid-cols-3 gap-2 mb-4"><div v-for="n in 3" :key="n" class="skeleton h-14"></div></div>
+          <div v-for="n in 3" :key="n" class="skeleton h-20 mb-2"></div>
+        </div>
         <template v-else>
           <div class="grid grid-cols-3 gap-2 px-5 pb-3">
             <div class="rounded-xl bg-violet-500/10 border border-violet-500/20 px-3 py-2">
@@ -673,10 +702,12 @@
     </div>
   </Transition>
 
+  <Transition name="pop" @enter="growFromTap">
   <div v-if="receiptUrl" class="fixed inset-0 z-[80] bg-black/90 flex flex-col p-4" role="dialog" aria-label="รูปหลักฐาน">
     <button @click="receiptUrl = ''" class="self-end text-white font-bold text-lg p-2">✕ ปิด</button>
-    <img :src="receiptUrl" alt="รูปหลักฐานรายจ่าย" class="flex-1 min-h-0 w-full object-contain">
+    <img :src="receiptUrl" alt="รูปหลักฐานรายจ่าย" class="pop-panel flex-1 min-h-0 w-full object-contain">
   </div>
+  </Transition>
   <NumPadSheet />
 </template>
 
@@ -688,6 +719,8 @@ import KeyGrid from './components/KeyGrid.vue'
 import NumberField from './components/NumberField.vue'
 import NumPadSheet from './components/NumPadSheet.vue'
 import ChipPicker from './components/ChipPicker.vue'
+import RollingNumber from './components/RollingNumber.vue'
+import { rubberBand, changedIds, prefersReducedMotion, trackTap, tapPoint, growFromTap, useSheetDrag, useSwipe } from './motion.js'
 import { createUpdateMonitor } from './update-monitor.js'
 import { useCalendarSelection } from './calendar-selection.js'
 import { debtorHistory, allocateRepayment, WRITE_OFF } from './debtor-history.js'
@@ -727,28 +760,43 @@ const onPinKeydown = (event) => {
   event.preventDefault()
 }
 const currentTab = ref('home')
+const navTabs = [
+  { key: 'home', label: 'หน้าแรก', icon: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>' },
+  { key: 'calendar', label: 'ปฏิทิน', icon: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>' },
+  { key: 'debtors', label: 'คนยืม', icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>' },
+  { key: 'bills', label: 'บิล', icon: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>' },
+]
+const tabIndex = computed(() => navTabs.findIndex(t => t.key === currentTab.value))
+const formTabs = [{ key: 'expense', label: 'รายจ่าย' }, { key: 'income', label: 'รายรับ' }, { key: 'transfer', label: 'ย้ายเงิน' }, { key: 'bill', label: 'บิล' }, { key: 'debtor', label: 'คนยืม' }]
 const appScroll = ref(null)
 const pullDistance = ref(0)
 const pullRefreshing = ref(false)
+const isPulling = ref(false)
 let pullStartY = null
+const pullStyle = computed(() => ({
+  transform: pullDistance.value ? `translateY(${pullDistance.value}px)` : undefined,
+  transition: isPulling.value ? 'none' : undefined,
+}))
 const onPullStart = (event) => {
   if (currentTab.value !== 'home' || appScroll.value?.scrollTop > 1 || pullRefreshing.value || isLoading.value || isFormOpen.value || isSummaryOpen.value || showPinModal.value || financeBusy.value || event.touches.length !== 1) return
   pullStartY = event.touches[0].clientY
+  isPulling.value = true
 }
 const onPullMove = (event) => {
   if (pullStartY === null) return
-  if (appScroll.value?.scrollTop > 1) { pullDistance.value = 0; pullStartY = null; return }
-  pullDistance.value = Math.min(96, Math.max(0, (event.touches[0].clientY - pullStartY) * 0.5))
+  if (appScroll.value?.scrollTop > 1) { onPullCancel(); return }
+  pullDistance.value = rubberBand(Math.max(0, event.touches[0].clientY - pullStartY), 140)
 }
 const onPullEnd = async () => {
   if (pullStartY === null) return
   pullStartY = null
+  isPulling.value = false
   if (pullDistance.value < 64) { pullDistance.value = 0; return }
   pullRefreshing.value = true
   pullDistance.value = 64
   try { await fetchMonthData() } finally { pullRefreshing.value = false; pullDistance.value = 0 }
 }
-const onPullCancel = () => { pullStartY = null; if (!pullRefreshing.value) pullDistance.value = 0 }
+const onPullCancel = () => { pullStartY = null; isPulling.value = false; if (!pullRefreshing.value) pullDistance.value = 0 }
 const isFormOpen = ref(false)
 const isSummaryOpen = ref(false)
 const isLoading = ref(true)
@@ -843,6 +891,7 @@ const receiptUrl = ref('')
 const debtorDetailName = ref('')
 const debtorRecords = ref(null)
 const debtorDetailLoading = ref(false)
+const debtorSheet = useSheetDrag(() => { debtorDetailName.value = '' })
 const debtorDetail = computed(() =>
   debtorDetailName.value && debtorRecords.value ? debtorHistory(debtorRecords.value, debtorDetailName.value) : null
 )
@@ -869,6 +918,7 @@ const loadDebtorRecords = async () => {
   }
 }
 const openDebtorDetail = async (name) => {
+  debtorSheet.reset()
   debtorDetailName.value = name
   if (!(await loadDebtorRecords())) debtorDetailName.value = ''
 }
@@ -964,9 +1014,18 @@ const verifyPin = async () => {
 }
 
 // Helpers
+let toastTimer
 const showToast = (msg, error = false) => {
   toastMsg.value = msg; isError.value = error
-  setTimeout(() => toastMsg.value = '', 2500)
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toastMsg.value = '' }, 2500)
+}
+const celebration = ref('')
+let celebrationTimer
+const celebrate = (msg) => {
+  celebration.value = msg
+  clearTimeout(celebrationTimer)
+  celebrationTimer = setTimeout(() => { celebration.value = '' }, 1700)
 }
 const isExpense = (t) => t.includes('รายจ่าย') || t === 'ให้ยืมเงิน'
 const isIncome = (t) => t === 'รายรับ' || t === 'ได้คืนจากลูกหนี้'
@@ -1234,24 +1293,108 @@ const sortedCategories = computed(() => {
 const applySimulation = () => { simulatedIncome.value = simulatedIncomeInput.value || 0 }
 const clearSimulation = () => { simulatedIncome.value = 0; simulatedIncomeInput.value = '' }
 
+// เดือนที่เคยเปิดแล้วแสดงทันทีจากความจำ แล้วค่อยดึงข้อมูลล่าสุดมาแทน
+const monthCache = new Map()
+const wantedMonth = computed(() => `${userId.value || 'admin'}|${viewDate.value.getFullYear()}-${viewDate.value.getMonth()}`)
+const shownMonth = ref('') // เดือนของข้อมูลที่อยู่บนจอจริง ๆ
+const loadFailed = ref(false)
+const loadingSlow = ref(false)
+const showSkeleton = computed(() => isLoading.value && shownMonth.value !== wantedMonth.value)
+const monthDirection = ref(1)
+const freshIds = ref(new Set())
+const balanceDelta = ref(null)
+let deltaTimer
+let fetchSequence = 0
+
 const changeMonth = (dir) => {
   const d = new Date(viewDate.value)
+  d.setDate(1) // กันวันที่ 31 กระโดดข้ามเดือนที่สั้นกว่า
   d.setMonth(d.getMonth() + dir)
+  monthDirection.value = dir
   viewDate.value = d
-  fetchMonthData()
+  fetchMonthData(true)
+}
+const monthSwipe = useSwipe(changeMonth, () => onPullCancel())
+const balanceCard = ref(null)
+
+// การ์ดยอดเงินใบเดียวกันเคลื่อนจากหน้าแรกไปอยู่ในหน้าสรุป
+const moveSharedCard = (el, opening) => {
+  const card = el.querySelector('[data-shared-balance]')
+  if (!card || !balanceCard.value?.offsetParent || prefersReducedMotion()) return
+  const box = card.getBoundingClientRect()
+  if (box.bottom < 0) return
+  const running = getComputedStyle(card).transform
+  const shift = new DOMMatrixReadOnly(running)
+  const home = balanceCard.value.getBoundingClientRect()
+  const away = `translate(${home.left - box.left + shift.m41}px, ${home.top - box.top + shift.m42}px)`
+  card.getAnimations().forEach(a => a.cancel())
+  card.animate([{ transform: opening ? away : running }, { transform: opening ? 'none' : away }],
+    { duration: opening ? 420 : 240, easing: 'cubic-bezier(.22,1,.36,1)', fill: opening ? 'none' : 'forwards' })
+}
+const onSummaryEnter = (el) => moveSharedCard(el, true)
+const onSummaryLeave = (el) => moveSharedCard(el, false)
+
+const applyMonthData = (data, key) => {
+  const next = (data.records || []).map(row => ({
+    id: row.id,
+    date: row.date,
+    time: row.time,
+    type: row.type,
+    amount: row.amount,
+    category: row.category,
+    account: row.account,
+    note: row.note,
+    status: row.status
+  }))
+  const nextBalance = data.total_balance || 0
+  // เดือนเดิมที่ข้อมูลเปลี่ยน: ชี้ให้เห็นว่ารายการไหนใหม่ และยอดขยับไปเท่าไร
+  if (shownMonth.value === key) {
+    const added = changedIds(records.value, next)
+    if (added.size) freshIds.value = added
+    const amount = Math.round((nextBalance - totalBalance.value) * 100) / 100
+    if (amount) {
+      balanceDelta.value = { id: Date.now(), amount }
+      clearTimeout(deltaTimer)
+      deltaTimer = setTimeout(() => { balanceDelta.value = null }, 3000)
+    }
+  } else {
+    freshIds.value = new Set()
+    balanceDelta.value = null
+  }
+  records.value = next
+  totalBalance.value = nextBalance
+  totalExpense.value = data.total_expense || 0
+  totalIncome.value = data.total_income || 0
+  accountBalances.value = data.account_balances || {}
+  debtorsData.value = data.debtors || {}
+  debtorPeople.value = data.debtor_people || []
+  hiddenDebtors.value = data.hidden_debtors || []
+  customCategories.value = { expense: [], income: [], bill: [], account: [], ...(data.custom_categories || {}) }
+  shownMonth.value = key
 }
 
-const fetchMonthData = async () => {
+const fetchMonthData = async (useCache = false) => {
   const currentUserId = userId.value ? userId.value : 'admin'
+  const key = wantedMonth.value
+  const sequence = ++fetchSequence
+  // เรียกหลังบันทึก/ลบ/รีเฟรช: ยอดเดือนอื่นอาจเปลี่ยนด้วย จึงทิ้งของเก่า
+  if (useCache !== true) monthCache.clear()
 
   isLoading.value = true
+  loadFailed.value = false
+  loadingSlow.value = false
+  const slowTimer = setTimeout(() => { if (sequence === fetchSequence) loadingSlow.value = true }, 2500)
+  if (monthCache.has(key)) applyMonthData(monthCache.get(key), key)
   const m = String(viewDate.value.getMonth() + 1).padStart(2, '0')
   const y = String(viewDate.value.getFullYear()).slice(-2)
-  
+
   try {
     const res = await fetch(`${API_BASE_URL}/api/data?month=${m}/${y}&user_id=${encodeURIComponent(currentUserId)}`, { headers: financeHeaders() })
+    if (sequence !== fetchSequence) return
     if (res.status === 401) {
       const data = await res.json().catch(() => ({}))
+      monthCache.clear()
+      loadFailed.value = shownMonth.value !== key
       showToast('🔒 ' + (data.message || 'กรุณาเข้าสู่ระบบอีกครั้ง'), true)
       if (isAdminMode.value) {
         financeAdminPin.value = ''
@@ -1263,36 +1406,23 @@ const fetchMonthData = async () => {
     }
     if (!res.ok) throw new Error()
     const data = await res.json()
+    // เปลี่ยนเดือนไปแล้วระหว่างรอ: ไม่เอาข้อมูลเดือนเก่ามาทับ
+    if (sequence !== fetchSequence) return
 
-    records.value = (data.records || []).map(row => ({
-      id: row.id,
-      date: row.date,
-      time: row.time,
-      type: row.type,
-      amount: row.amount,
-      category: row.category,
-      account: row.account,
-      note: row.note,
-      status: row.status
-    }))
-
-    totalBalance.value = data.total_balance || 0
-    totalExpense.value = data.total_expense || 0
-    totalIncome.value = data.total_income || 0
-    accountBalances.value = data.account_balances || {}
-    debtorsData.value = data.debtors || {}
-    debtorPeople.value = data.debtor_people || []
-    hiddenDebtors.value = data.hidden_debtors || []
-    customCategories.value = { expense: [], income: [], bill: [], account: [], ...(data.custom_categories || {}) }
+    monthCache.set(key, data)
+    applyMonthData(data, key)
     financeRevision.value++
     debtorRecords.value = null
     // ไม่ต้องรอรายการรูปใบเสร็จ ให้แสดงยอดและรายการได้ทันที
     void loadReceiptIds()
 
   } catch (e) {
+    if (sequence !== fetchSequence) return
+    loadFailed.value = shownMonth.value !== key
     showToast('❌ ขาดการเชื่อมต่อกับเซิร์ฟเวอร์', true)
   } finally {
-    isLoading.value = false
+    clearTimeout(slowTimer)
+    if (sequence === fetchSequence) isLoading.value = false
   }
 }
 
@@ -1336,7 +1466,13 @@ const onReceiptSelected = async (event) => {
 
 const deleteRecord = async (item) => {
   pendingWrites.value++
-  showToast("🗑️ กำลังลบข้อมูล...")
+  // เอาออกจากจอทันที ถ้าลบไม่สำเร็จค่อยใส่กลับที่เดิม
+  const month = shownMonth.value
+  const at = records.value.findIndex(row => row.id === item.id)
+  const removed = at >= 0 ? records.value.splice(at, 1)[0] : null
+  const putBack = () => {
+    if (removed && shownMonth.value === month && !records.value.some(row => row.id === removed.id)) records.value.splice(at, 0, removed)
+  }
   try {
     const res = await fetch(`${API_BASE_URL}/api/delete`, {
       method: 'POST', 
@@ -1348,9 +1484,11 @@ const deleteRecord = async (item) => {
       showToast("✅ ลบรายการเรียบร้อย") 
       fetchMonthData() 
     } else {
+      putBack()
       showToast('❌ ' + data.message, true)
     }
   } catch (e) { 
+    putBack()
     showToast('❌ ขาดการเชื่อมต่อ', true) 
   } finally { pendingWrites.value-- }
 }
@@ -1459,8 +1597,12 @@ const undoWriteOff = (entry) => {
   if (window.confirm(`ยกเลิกการตัดหนี้ ${entry.amount.toLocaleString('th-TH')} บาท? ยอดนี้จะกลับมาค้างอีกครั้ง`)) deleteRecord(entry)
 }
 
+const saveState = ref('idle') // idle → saving → done
+const saveStage = ref('')
+const formOrigin = ref({ x: 0, y: 0 })
 const openForm = (type) => {
   if (pendingWrites.value > 0) return
+  formOrigin.value = tapPoint()
   formType.value = type
   formAmount.value = ''; formNote.value = ''; formDebtorName.value = ''; formAccount.value = ''
   clearReceipt()
@@ -1605,7 +1747,8 @@ const saveRecord = async () => {
     payload.status = formType.value === 'bill' ? formBillStatus.value : '-'
   }
 
-  showToast("⏳ กำลังบันทึก...")
+  saveState.value = 'saving'
+  saveStage.value = formType.value === 'expense' && selectedReceipt.value ? 'กำลังส่งรูปหลักฐานและบันทึก…' : 'กำลังบันทึก…'
   pendingWrites.value++
   try {
     const isPayingExistingBill = formType.value === 'bill' && editingBillId.value
@@ -1630,15 +1773,23 @@ const saveRecord = async () => {
         const bill = records.value.find(r => r.id === editingBillId.value)
         if (bill) Object.assign(bill, { amount: Number(payload.amount), account: payload.account, note: payload.note, status: 'จ่ายแล้ว' })
       }
-      editingBillId.value = null
-      clearReceipt()
-      isFormOpen.value = false
-      showToast(isPayingExistingBill ? "✅ ชำระบิลเรียบร้อย" : "✅ บันทึกสำเร็จ")
+      const owed = parseFloat(debtorsData.value[payload.category]) || 0
+      const settled = payload.type === 'ได้คืนจากลูกหนี้' && owed > 0 && Number(payload.amount) >= owed - 0.005
+      const lastBill = isPayingExistingBill && billsData.value.unpaid.length === 0
+      // ให้เห็นเครื่องหมายถูกแวบหนึ่งก่อนปิด (ข้อมูลใหม่เริ่มดึงไปพร้อมกัน)
+      saveState.value = 'done'
+      saveStage.value = isPayingExistingBill ? 'ชำระบิลเรียบร้อย' : 'บันทึกสำเร็จ'
       fetchMonthData()
+      if (isFormOpen.value) await new Promise(resolve => setTimeout(resolve, 420))
+      else showToast('✅ ' + saveStage.value)
+      isFormOpen.value = false
+      clearReceipt()
+      if (lastBill) celebrate('จ่ายบิลครบทุกใบของเดือนนี้แล้ว')
+      else if (settled) celebrate(`${payload.category} คืนเงินครบแล้ว`)
     }
     else showToast('❌ ' + data.message, true)
   } catch (e) { showToast('❌ ขาดการเชื่อมต่อ', true) }
-  finally { pendingWrites.value-- }
+  finally { pendingWrites.value--; saveState.value = 'idle' }
 }
 
 // Automatic updates: keep drafts and requests intact until the app is idle.
@@ -1680,8 +1831,8 @@ onMounted(() => {
   document.addEventListener('focusin', reconsiderUpdate)
   checkForUpdate()
 })
-onMounted(() => window.addEventListener('keydown', onPinKeydown))
-onUnmounted(() => window.removeEventListener('keydown', onPinKeydown))
+onMounted(() => { window.addEventListener('keydown', onPinKeydown); document.addEventListener('click', trackTap, true) })
+onUnmounted(() => { window.removeEventListener('keydown', onPinKeydown); document.removeEventListener('click', trackTap, true) })
 function handleUpdateVisibility() { reconsiderUpdate(); checkForUpdate() }
 onUnmounted(() => {
   updateMonitor?.dispose()
@@ -1723,22 +1874,6 @@ onMounted(async () => {
 .app-scroll { overscroll-behavior-y: contain; }
 @keyframes pin-shake { 0%, 100% { transform: translateX(0) } 20%, 60% { transform: translateX(-8px) } 40%, 80% { transform: translateX(8px) } }
 .pin-shake { animation: pin-shake .4s ease-in-out; }
-.fade-enter-active, .fade-leave-active {
-  transition: opacity 0.25s ease, transform 0.25s ease;
-}
-.fade-enter-from { opacity: 0; transform: translateY(10px) scale(0.98); }
-.fade-leave-to { opacity: 0; transform: translateY(-10px) scale(0.98); }
-
-.slide-up-enter-active {
-  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
-}
-.slide-up-leave-active {
-  transition: transform 0.3s cubic-bezier(0.5, 0, 0.9, 0.5), opacity 0.3s ease;
-}
-.slide-up-enter-from, .slide-up-leave-to {
-  transform: translateY(100%); opacity: 0.5;
-}
-
 .toast-enter-active, .toast-leave-active {
   transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }

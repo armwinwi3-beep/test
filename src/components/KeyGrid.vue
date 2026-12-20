@@ -3,7 +3,7 @@
   <div class="grid grid-cols-3 gap-2 select-none">
     <button v-for="key in keys" :key="key.id" type="button" :disabled="key.id === 'blank'"
       :aria-label="key.label" @pointerdown.prevent @click="key.id !== 'blank' && emit('press', key.id)"
-      class="h-14 rounded-2xl text-2xl font-bold transition active:scale-95 touch-manipulation"
+      class="h-14 rounded-2xl text-2xl font-bold press touch-manipulation"
       :class="key.id === 'blank' ? 'invisible' : (key.id === 'back' ? 'bg-slate-700/60 text-slate-200 active:bg-slate-600' : 'bg-slate-800 text-white active:bg-slate-700')">
       {{ key.text }}
     </button>

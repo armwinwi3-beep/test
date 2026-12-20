@@ -1,7 +1,7 @@
 <template>
   <!-- inputmode="none": phones show our pad instead of their keyboard; desktop typing still works -->
   <input ref="el" type="text" inputmode="none" autocomplete="off" :value="draft"
-    @focus="open" @click="open" @input="onType" @blur="close">
+    @focus="open" @click="open" @input="onType">
 </template>
 
 <script setup>
@@ -40,7 +40,9 @@ const field = {
   get value() { return draft.value },
   get decimal() { return props.decimals > 0 },
   press: (key) => set(pressKey(draft.value, key, options())),
-  done: () => el.value?.blur(),
+  done: () => { close(); el.value?.blur() },
+  // Tapping the field or its label is still "inside"
+  contains: (node) => !!(el.value?.closest('label') || el.value)?.contains(node),
 }
 
 const open = () => {
@@ -48,9 +50,12 @@ const open = () => {
   activeField.value = field
   nextTick(() => el.value?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
 }
+// Losing focus does not close the pad: phones and LINE drop focus on their own mid-typing.
+// NumPadSheet closes it when the user taps or moves elsewhere.
 const close = () => { if (activeField.value === field) activeField.value = null }
 const onType = (event) => set(cleanTyped(event.target.value, options()))
 
 onBeforeUnmount(close)
-defineExpose({ focus: () => el.value?.focus() })
+// Open explicitly too: no focus event fires while the app itself is in the background.
+defineExpose({ focus: () => { el.value?.focus(); open() } })
 </script>

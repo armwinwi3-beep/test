@@ -3,11 +3,11 @@
   <div class="bg-brand-card p-4 rounded-2xl border border-slate-700/50">
     <div v-if="title" :id="titleId" class="text-xs font-semibold text-slate-400 mb-2">{{ title }}</div>
     <div role="radiogroup" :aria-labelledby="title ? titleId : undefined" :aria-label="title ? undefined : ariaLabel"
-      class="flex gap-2" :class="segmented ? '' : 'flex-wrap max-h-44 overflow-y-auto hide-scrollbar'">
+      class="flex gap-2" :class="segmented ? '' : 'flex-wrap max-h-44 overflow-y-auto hide-scrollbar snap-y snap-proximity'">
       <button v-for="option in options" :key="option.value" type="button" role="radio"
         :aria-checked="modelValue === option.value" :disabled="disabled.includes(option.value)"
         @click="emit('update:modelValue', option.value)"
-        class="min-h-[44px] rounded-xl border px-3 py-2 text-sm font-semibold transition active:scale-95 disabled:opacity-30 disabled:active:scale-100 touch-manipulation"
+        class="press snap-start min-h-[44px] rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-30 touch-manipulation"
         :class="[segmented ? 'flex-1' : '', modelValue === option.value ? selectedClass : 'border-slate-700 bg-brand-bg text-slate-200']">
         <span>{{ option.label }}</span>
         <span v-if="option.hint" class="block text-[11px] font-medium opacity-80">{{ option.hint }}</span>

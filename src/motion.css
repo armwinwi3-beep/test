@@ -1,0 +1,129 @@
+/* Motion. Transitions (not keyframes) wherever a tap can change direction midway,
+   so an animation in progress turns round from where it is. */
+:root {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+
+/* Rolling numbers */
+.rolling-cell { position: relative; display: inline-block; line-height: 1.2; clip-path: inset(0); font-variant-numeric: tabular-nums; }
+.rolling-ghost { visibility: hidden; }
+.rolling-column { position: absolute; top: 0; left: 0; right: 0; text-align: center; transform: translateY(calc(var(--d) * -10%)); transition: transform .7s var(--ease-out); }
+.rolling-column > span { display: block; height: 1.2em; line-height: 1.2em; }
+@starting-style { .rolling-appear .rolling-column { transform: translateY(0); } }
+
+/* Press: squash down, stretch back */
+.press { transition: transform .28s var(--ease-spring), background-color .2s, border-color .2s, opacity .2s, filter .2s; touch-action: manipulation; }
+.press:active:not(:disabled) { transform: scale(1.02, .92); transition-duration: .08s; }
+
+/* Lists arrive one after another */
+.stagger { animation: rise .36s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 35ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+.bar-grow { transform-origin: left; animation: bar-grow .6s var(--ease-out) backwards; animation-delay: calc(120ms + var(--i, 0) * 45ms); }
+@keyframes bar-grow { from { transform: scaleX(0); } }
+
+/* Skeletons */
+.skeleton { border-radius: 10px; background: linear-gradient(100deg, #1b2b40 35%, #2a3d57 50%, #1b2b40 65%) 100% 0 / 220% 100%; animation: shimmer 1.3s linear infinite; }
+.skeleton-on-yellow { background-image: linear-gradient(100deg, #e5b90f 35%, #f5d75a 50%, #e5b90f 65%); }
+@keyframes shimmer { to { background-position: -20% 0; } }
+
+/* Home: month card and pull to refresh */
+.balance-card { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.spring-back, .pull-body { transition: transform .42s var(--ease-spring); }
+.month-label { display: inline-block; min-width: 4.5em; text-align: center; animation: month-in .26s var(--ease-out); }
+@keyframes month-in { from { opacity: 0; transform: translateX(var(--from)); } }
+.balance-delta { position: absolute; right: 0; bottom: 100%; padding: 3px 9px; border-radius: 99px; color: #fff; font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: 0; }
+.delta-enter-active { transition: transform .4s var(--ease-spring), opacity .2s; }
+.delta-leave-active { transition: transform .3s ease-in, opacity .3s; }
+.delta-enter-from { opacity: 0; transform: translateY(16px) scale(.7); }
+.delta-leave-to { opacity: 0; transform: translateY(-8px); }
+
+/* Rows: new ones are pointed out; deleted ones lean back before they leave */
+.row-fresh { animation: row-fresh 2.6s ease-out; }
+@keyframes row-fresh {
+  0%, 35% { background-color: rgb(250 204 21 / .22); box-shadow: 0 0 0 8px rgb(250 204 21 / .22); }
+}
+.row-leave-active { overflow: hidden; pointer-events: none; animation: row-leave .42s ease-in forwards; }
+@keyframes row-leave {
+  0% { transform: none; max-height: 160px; }
+  25% { transform: translateX(8px); }
+  65% { transform: translateX(-60%); opacity: 0; max-height: 160px; padding-block: 12px; }
+  100% { transform: translateX(-60%); opacity: 0; max-height: 0; padding-block: 0; }
+}
+/* 40px buttons with a 48px touch area */
+.row-action::after { content: ''; position: absolute; inset: -4px; }
+
+/* Tabs and docks: out fast, in quickly, well under 400ms in total */
+.fade-enter-active { transition: opacity .2s ease-out, transform .24s var(--ease-out); }
+.fade-leave-active { transition: opacity .08s linear; }
+.fade-enter-from { opacity: 0; transform: translateY(8px); }
+.fade-leave-to { opacity: 0; }
+
+/* Form grows out of the button that was tapped, and goes back into it */
+.form-screen { clip-path: circle(150vmax at var(--ox) var(--oy)); }
+.reveal-enter-active { transition: clip-path .55s cubic-bezier(.3, .1, .2, 1); }
+.reveal-leave-active { transition: clip-path .32s cubic-bezier(.4, 0, .6, 1); }
+.reveal-enter-from, .reveal-leave-to { clip-path: circle(0px at var(--ox) var(--oy)); }
+.form-icon { animation: icon-in .35s var(--ease-spring); }
+@keyframes icon-in { from { transform: scale(.5) rotate(-25deg); opacity: 0; } }
+
+/* Save button morphs: bar, spinner, tick. It stays within thumb reach while the form scrolls. */
+.save-dock { position: sticky; bottom: -20px; z-index: 10; flex-shrink: 0; margin: auto -20px -20px; padding: 16px 20px max(16px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, #0B192C 14px); }
+.save-button { display: flex; align-items: center; justify-content: center; width: 100%; height: 60px; margin: 0 auto; border-radius: 16px; background: #2563eb; color: #fff; font-weight: 700; font-size: 18px; white-space: nowrap; overflow: hidden; transition: width .3s var(--ease-out), border-radius .3s var(--ease-out), background-color .2s, transform .28s var(--ease-spring); }
+.save-button.is-saving, .save-button.is-done { width: 60px; border-radius: 30px; }
+.save-button.is-done { background: #16a34a; transform: scale(1.12); }
+.save-spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgb(255 255 255 / .35); border-top-color: #fff; animation: save-spin .7s linear infinite; }
+@keyframes save-spin { to { transform: rotate(360deg); } }
+.check-draw { stroke-dasharray: 1; animation: check-draw .3s .06s ease-out backwards; }
+@keyframes check-draw { from { stroke-dashoffset: 1; } }
+
+/* Summary fades in under the travelling balance card */
+.summary-enter-active { transition: opacity .22s ease-out; }
+.summary-leave-active { transition: opacity .22s ease-in; }
+.summary-enter-from, .summary-leave-to { opacity: 0; }
+
+/* Dialogs grow from the tapped control */
+.pop-enter-active { transition: opacity .32s ease-out; }
+.pop-leave-active { transition: opacity .14s ease-in; }
+.pop-enter-active .pop-panel { transition: transform .32s var(--ease-out); }
+.pop-leave-active .pop-panel { transition: transform .14s ease-in; }
+.pop-enter-from, .pop-leave-to { opacity: 0; }
+.pop-enter-from .pop-panel, .pop-leave-to .pop-panel { transform: scale(.88); }
+.screen-enter-active { transition: opacity .18s ease-out; }
+.screen-leave-active { transition: opacity .14s ease-in; }
+.screen-enter-from, .screen-leave-to { opacity: 0; }
+
+/* Bottom sheet: dim fades, panel slides; drag it by the header */
+.sheet-enter-active { transition: opacity .36s ease; }
+.sheet-leave-active { transition: opacity .28s ease; }
+.sheet-enter-from, .sheet-leave-to { opacity: 0; }
+.sheet-panel { transition: transform .36s var(--ease-out); box-shadow: 0 80px 0 #0B192C; }
+.sheet-leave-active .sheet-panel { transition: transform .28s cubic-bezier(.3, 0, .8, .6) !important; }
+.sheet-enter-from .sheet-panel, .sheet-leave-to .sheet-panel { transform: translateY(100%) !important; }
+.sheet-handle { position: relative; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.sheet-handle::before { content: ''; position: absolute; top: 9px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: #475569; }
+
+/* Bottom navigation: one indicator slides between tabs and stretches as it goes */
+.bottom-navigation { position: relative; }
+.nav-indicator { position: absolute; top: 0; left: 0; width: 25%; height: 4px; display: flex; justify-content: center; pointer-events: none; transition: transform .38s var(--ease-out); }
+.nav-indicator i { width: 32px; height: 4px; border-radius: 0 0 4px 4px; background: #0066FF; animation: nav-stretch .38s ease-out; }
+@keyframes nav-stretch { 35% { transform: scale(1.9, .6); } 75% { transform: scale(.85, 1.25); } }
+.nav-button { flex: 1; min-height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: manipulation; transition: color .15s; }
+.nav-button svg { transition: transform .3s var(--ease-spring); }
+.nav-button svg.nav-icon-on { transform: scale(1.12); }
+.nav-button:active svg { transform: scale(1.12, .8); transition-duration: .08s; }
+.nav-badge { position: absolute; top: -5px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #dc2626; color: #fff; font-size: 11px; line-height: 18px; font-weight: 700; text-align: center; }
+
+/* The two real finish lines: all bills paid, a loan fully repaid */
+.celebrate { background: rgb(11 25 44 / .82); }
+.celebrate-mark { position: relative; display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: #facc15; animation: celebrate-pop .6s ease-out backwards; }
+@keyframes celebrate-pop { from { transform: scale(0); } 45% { transform: scale(1.25, .85); } 70% { transform: scale(.92, 1.1); } }
+.celebrate-mark i { position: absolute; width: 8px; height: 16px; border-radius: 4px; opacity: 0; animation: burst .8s .16s ease-out; }
+@keyframes burst { from { opacity: 1; transform: rotate(var(--a)) translateY(-40px); } to { opacity: 0; transform: rotate(var(--a)) translateY(-120px) scale(.4); } }
+.celebrate-enter-active { transition: opacity .15s; }
+.celebrate-leave-active { transition: opacity .35s; }
+.celebrate-enter-from, .celebrate-leave-to { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}

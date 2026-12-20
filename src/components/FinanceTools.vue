@@ -11,6 +11,7 @@
   </section>
 
   <Teleport to="body">
+    <Transition name="screen">
     <div v-if="opened" class="finance-screen z-[70] bg-brand-bg text-white flex flex-col" :style="viewportStyle" role="dialog" aria-modal="true" aria-label="จัดการการเงิน">
       <header class="finance-header bg-brand-yellow text-slate-900 flex items-center justify-between gap-3">
         <button :disabled="saving" @click="close" class="font-bold">‹ กลับ</button>
@@ -23,7 +24,11 @@
         <div class="finance-content-inner space-y-4">
           <p v-if="error" role="alert" class="p-3 rounded-xl bg-red-500/10 text-red-300">{{ error }} <button :disabled="loading || saving" @click="reload" class="underline ml-2">ลองใหม่</button></p>
           <p v-if="success" role="status" class="text-green-300">{{ success }}</p>
-          <p v-if="loading" class="text-sky-300">กำลังโหลดข้อมูล…</p>
+          <div v-if="loading" role="status">
+            <span class="sr-only">กำลังโหลดข้อมูล…</span>
+            <template v-if="active === 'budgets' ? !budgets.length : active === 'recurring' ? !rules.length : !results.length"><div v-for="n in 3" :key="n" class="skeleton h-24 mb-3"></div></template>
+            <div v-else class="skeleton h-1"></div>
+          </div>
 
           <template v-if="active === 'history' || active === 'due'">
             <h3 class="font-bold">{{ active === 'due' ? 'บิลถึงกำหนดและค้างชำระ' : 'ค้นหารายการทุกเดือน' }}</h3>
@@ -53,7 +58,7 @@
             </form>
             <div v-for="item in budgets" :key="item.id" class="rounded-2xl bg-brand-card p-4 space-y-2">
               <div class="flex justify-between gap-2"><strong>{{ item.category }}</strong><span :class="item.percent >= 80 ? 'text-amber-300' : 'text-slate-300'">{{ item.percent }}%</span></div>
-              <div class="h-2 bg-slate-800 rounded-full overflow-hidden"><div class="h-full" :class="item.percent >= 100 ? 'bg-red-400' : item.percent >= 80 ? 'bg-amber-400' : 'bg-green-400'" :style="{ width: Math.min(100, item.percent) + '%' }"></div></div>
+              <div class="h-2 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bar-grow" :class="item.percent >= 100 ? 'bg-red-400' : item.percent >= 80 ? 'bg-amber-400' : 'bg-green-400'" :style="{ width: Math.min(100, item.percent) + '%' }"></div></div>
               <p class="text-sm text-slate-300">ใช้ {{ money(item.spent) }} / {{ money(item.amount) }} ฿</p>
               <p class="text-sm" :class="item.remaining < 0 ? 'text-red-300' : 'text-green-300'">{{ item.remaining < 0 ? 'เกินงบ' : 'เหลือ' }} {{ money(Math.abs(item.remaining)) }} ฿</p>
               <div class="flex gap-4 text-sm"><button @click="budgetDraft = {category:item.category, amount:item.amount}" class="text-sky-300">แก้ไขงบ</button><button :disabled="saving" @click="removeBudget(item)" class="text-slate-400">ลบงบ</button></div>
@@ -79,9 +84,11 @@
         </div>
       </main>
     </div>
+    </Transition>
 
+    <Transition name="pop" @enter="growFromTap">
     <div v-if="viewing && !editing" class="finance-edit-backdrop z-[80] bg-black/70" :style="viewportStyle" role="dialog" aria-modal="true" aria-label="รายละเอียดรายการ">
-      <div class="finance-edit-form bg-brand-bg text-white rounded-2xl border border-slate-700 space-y-3">
+      <div class="finance-edit-form pop-panel bg-brand-bg text-white rounded-2xl border border-slate-700 space-y-3">
         <div class="flex items-center justify-between gap-3"><h3 class="font-bold text-lg">รายละเอียดรายการ</h3><button @click="viewing = null" class="text-slate-300 text-xl p-2" aria-label="ปิดรายละเอียด">✕</button></div>
         <dl class="space-y-2 text-sm">
           <div class="flex justify-between gap-3"><dt class="text-slate-400">ประเภท</dt><dd class="text-right">{{ viewing.type }}</dd></div>
@@ -103,8 +110,11 @@
       </div>
     </div>
 
+    </Transition>
+
+    <Transition name="pop" @enter="growFromTap">
     <div v-if="editing" class="finance-edit-backdrop z-[80] bg-black/70" :style="viewportStyle" role="dialog" aria-modal="true" aria-label="แก้ไขรายการ">
-      <form @submit.prevent="saveEdit" class="finance-edit-form bg-brand-bg text-white rounded-2xl border border-slate-700 space-y-3">
+      <form @submit.prevent="saveEdit" class="finance-edit-form pop-panel bg-brand-bg text-white rounded-2xl border border-slate-700 space-y-3">
         <h3 class="font-bold text-lg">แก้ไขรายการ</h3>
         <p v-if="editError" role="alert" class="text-red-300 text-sm">{{ editError }}</p>
         <label class="block text-sm">ประเภท<select v-model="editing.type" class="field"><option v-for="type in recordTypes" :key="type">{{ type }}</option></select></label>
@@ -120,6 +130,7 @@
         <div class="flex gap-3"><button :disabled="saving" type="button" @click="editing = null" class="flex-1 p-3 rounded-xl bg-slate-800">ยกเลิก</button><button :disabled="saving" class="action flex-1">{{ saving ? 'กำลังบันทึก…' : 'บันทึกการแก้ไข' }}</button></div>
       </form>
     </div>
+    </Transition>
   </Teleport>
 </template>
 
@@ -127,6 +138,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { shrinkImage, MAX_UPLOAD_BYTES } from '../shrink-image.js'
 import { accounts, recordTypes, money, toISO, bangkokToday, filterRecords } from '../finance-tools.js'
+import { growFromTap } from '../motion.js'
 import NumberField from './NumberField.vue'
 const props = defineProps({ userId: String, month: String, apiBase: String, authHeaders: Function, revision: Number })
 const emit = defineEmits(['changed', 'busy', 'go-bills'])

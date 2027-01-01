@@ -156,7 +156,7 @@
                 <div class="text-3xl font-black tracking-tight"><RollingNumber appear :text="calData.displayGap > 0 ? calData.displayGap.toLocaleString('th-TH', {minimumFractionDigits: 2}) : '0'" /> ฿</div>
               </div>
               <div class="text-right">
-                <div class="text-xs text-sky-200">ต้องเก็บ{{ calData.isCurrentMonth ? 'พรุ่งนี้' : 'ต่อวัน' }}</div>
+                <div class="text-xs text-sky-200">ต้องเก็บ{{ 'พรุ่งนี้' }}</div>
                 <div class="text-lg font-bold text-yellow-300">{{ calData.displayGap > 0 ? calData.nextTargetTommorow.toLocaleString('th-TH', {minimumFractionDigits: 2}) : '0' }} ฿/วัน</div>
               </div>
             </div>
@@ -329,23 +329,36 @@
               <div class="text-sm font-medium text-green-300">🎉 ตอนนี้ยอดเงินคงเหลือพอจ่ายบิลทั้งหมดแล้วครับ!</div>
             </div>
             <div v-else class="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-5 backdrop-blur-sm">
-              <div class="text-xs text-red-400 mb-1 font-bold">🎯 ขาดเงินอีก {{ billsData.remainingToSave.toLocaleString('th-TH') }} ฿ (เหลือ {{ calData.daysLeft }} วัน)</div>
-              <div class="text-sm font-medium text-red-300">ต้องเก็บเงินเพิ่มวันละ: <span class="font-bold text-white bg-red-500/20 px-1.5 py-0.5 rounded">{{ billsData.dailySave.toLocaleString('th-TH', {minimumFractionDigits: 2}) }} ฿</span></div>
+              <div class="text-xs text-red-400 mb-1 font-bold">🎯 ขาดเงินอีก {{ billsData.remainingToSave.toLocaleString('th-TH') }} ฿ จึงจะพอจ่ายทุกบิล</div>
+              <div class="text-sm font-medium text-red-300">{{ billsData.plan.days > 1 ? 'ต้องเก็บเงินเพิ่มวันละ' : 'ต้องหาเงินเพิ่มวันนี้' }}: <span class="font-bold text-white bg-red-500/20 px-1.5 py-0.5 rounded">{{ summaryMoney(billsData.plan.perDay) }} ฿</span></div>
+              <div v-if="billsData.plan.days > 1" class="text-xs text-red-200 mt-1">ถึง {{ formatIsoDate(billsData.plan.until) }} ({{ billsData.plan.days }} วัน นับวันนี้) รวม {{ billsData.plan.need.toLocaleString('th-TH') }} ฿ ให้ทันบิลที่ต้องจ่ายภายในวันนั้น</div>
             </div>
 
             <h3 class="text-sm font-bold mb-3 text-red-400 flex items-center gap-2"><span class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span> ยอดค้างชำระ ({{ billsData.totalUnpaid.toLocaleString('th-TH') }} ฿)</h3>
-            <div v-for="(b, index) in billsData.unpaid" :key="b.id" :style="{ '--i': Math.min(index, 8) }" class="stagger bg-brand-card rounded-xl p-3 mb-3 flex justify-between items-center border-l-4 border-red-500 shadow-sm active:scale-[0.98] transition-transform">
+            <div v-for="(b, index) in billsData.unpaid" :key="b.id" :style="{ '--i': Math.min(index, 8) }" class="stagger bg-brand-card rounded-xl p-3 mb-3 border-l-4 border-red-500 shadow-sm">
+              <div class="flex justify-between items-center active:scale-[0.98] transition-transform">
               <div class="flex items-center gap-3 flex-1 cursor-pointer" @click="payUnpaidBill(b)">
                 <div class="bg-red-500/20 text-red-400 p-2.5 rounded-xl text-lg">⏳</div>
                 <div>
                   <div class="font-bold text-sm text-red-400">{{ b.category }} <span class="text-[10px] bg-slate-800 text-slate-300 px-1 rounded ml-1" v-if="b.time!=='-'">{{ b.time.substring(0,5) }}</span></div>
-                  <div class="text-[11px] text-slate-400 mt-1">{{ b.date }} <span v-if="b.note!=='-'" class="text-yellow-400 font-medium">• {{ b.note }}</span> <span class="text-blue-400 ml-1">(คลิกเพื่อจ่าย 👆)</span></div>
+                  <div class="text-[11px] text-slate-400 mt-1">จดเมื่อ {{ b.date }} <span v-if="b.note!=='-'" class="text-yellow-400 font-medium">• {{ b.note }}</span> <span class="text-blue-400 ml-1">(คลิกเพื่อจ่าย 👆)</span></div>
                 </div>
               </div>
               <div class="flex items-center gap-3">
                 <div class="text-red-400 font-bold text-base">{{ b.amount.toLocaleString('th-TH') }} ฿</div>
                 <button @click="deleteRecord(b)" class="text-slate-600 hover:text-red-500 p-1.5 bg-slate-800/50 hover:bg-red-500/10 rounded-lg active:scale-75 transition-all min-w-[44px] min-h-[44px]" aria-label="ลบบิล">🗑️</button>
               </div>
+              </div>
+              <form v-if="dueEditId === b.id" @submit.prevent="saveDueDate(b)" class="mt-2 flex flex-wrap gap-2">
+                <input v-model="dueDraft" type="date" :aria-label="`วันที่ต้องจ่าย ${b.category}`" class="[color-scheme:dark] min-w-0 flex-1 basis-full rounded-xl bg-brand-bg px-3 min-h-[44px] text-white text-base outline-none border border-slate-700">
+                <button type="submit" :disabled="pendingWrites > 0 || (!dueDraft && !b.due_date)" class="flex-1 rounded-xl bg-sky-600 px-3 min-h-[44px] text-sm font-bold text-white disabled:opacity-40">{{ !dueDraft && b.due_date ? 'ลบวันที่' : 'บันทึก' }}</button>
+                <button v-if="dueDraft" type="button" @click="dueDraft = ''" class="rounded-xl bg-slate-700 px-3 min-h-[44px] text-sm text-slate-200">ล้าง</button>
+                <button type="button" @click="dueEditId = null" class="rounded-xl bg-slate-700 px-3 min-h-[44px] text-sm text-slate-200">ยกเลิก</button>
+              </form>
+              <button v-else type="button" @click="editDueDate(b)" class="mt-1 w-full min-h-[44px] text-left text-xs font-bold" :class="b.due_date ? 'text-slate-200' : 'text-sky-300'">
+                <template v-if="b.due_date">📅 ต้องจ่าย {{ formatIsoDate(b.due_date) }} <span class="ml-1 rounded-md px-2 py-0.5" :class="dueLabel(b.due_date, currentDate).late ? 'bg-red-500/20 text-red-300' : 'bg-yellow-500/15 text-yellow-300'">{{ dueLabel(b.due_date, currentDate).text }}</span> <span class="ml-1 text-sky-300">แก้</span></template>
+                <template v-else>📅 ตั้งวันที่ต้องจ่าย</template>
+              </button>
             </div>
           </div>
 
@@ -530,6 +543,15 @@
             <ChipPicker v-if="formType !== 'debtor'" v-model="formCategory" :options="categoryOptions" :title="formType === 'bill' ? 'บิล' : 'หมวดหมู่ / แท็ก'" />
           </template>
           
+          <div v-if="formType === 'bill' && !editingBillId && formBillStatus === 'ยังไม่จ่าย'" class="bg-brand-card p-4 rounded-2xl border border-slate-700/50">
+            <label for="bill-due-date" class="block text-sm text-slate-300 font-medium mb-2">📅 ต้องจ่ายวันที่ (ทางเลือก)</label>
+            <div class="flex gap-2">
+              <input id="bill-due-date" v-model="formDueDate" type="date" class="[color-scheme:dark] min-w-0 flex-1 rounded-xl bg-brand-bg px-3 min-h-[44px] text-white text-base outline-none border border-slate-700">
+              <button v-if="formDueDate" type="button" @click="formDueDate = ''" class="rounded-xl bg-slate-700 px-3 text-sm text-slate-200">ล้าง</button>
+            </div>
+            <p class="mt-2 text-xs text-slate-400">ใช้คำนวณว่าต้องเก็บวันละเท่าไร ถ้าไม่ใส่จะนับถึงสิ้นเดือน</p>
+          </div>
+
           <form v-if="newItem" @submit.prevent="saveNewItem" class="bg-brand-card p-3 rounded-2xl border border-sky-500/50 flex flex-col gap-2">
             <label for="new-custom-item" class="text-sm text-sky-300 font-medium">{{ newItemTitle }}</label>
             <div class="flex gap-2">
@@ -724,6 +746,7 @@ import RollingNumber from './components/RollingNumber.vue'
 import { rubberBand, changedIds, prefersReducedMotion, trackTap, tapPoint, growFromTap, useSheetDrag, useSwipe } from './motion.js'
 import { createUpdateMonitor } from './update-monitor.js'
 import { useCalendarSelection } from './calendar-selection.js'
+import { savingPlan, dueLabel, sortByDue, isoDay } from './bill-plan.js'
 import { debtorHistory, allocateRepayment, WRITE_OFF } from './debtor-history.js'
 import { shrinkImage, MAX_UPLOAD_BYTES } from './shrink-image.js'
 
@@ -905,6 +928,7 @@ const formatThaiDate = (date) => {
   if (!d || !m || !y) return date || '-'
   return `${d} ${thMonths[m - 1]} ${String(y + 543).slice(-2)}`
 }
+const formatIsoDate = (iso) => formatThaiDate(String(iso || '').split('-').reverse().join('/'))
 const formatTime = (time) => (time && time !== '-' ? String(time).slice(0, 5) + ' น.' : '')
 const loadDebtorRecords = async () => {
   if (debtorRecords.value || debtorDetailLoading.value) return true
@@ -929,7 +953,11 @@ const openDebtorDetail = async (name) => {
 }
 
 const formBillStatus = ref('ยังไม่จ่าย')
+const formDueDate = ref('')
 const editingBillId = ref(null)
+// ตั้ง/แก้วันที่ต้องจ่ายจากรายการบิลค้าง
+const dueEditId = ref(null)
+const dueDraft = ref('')
 const formSourceAcc = ref('')
 const formDestAcc = ref('')
 const formTransferFee = ref('')
@@ -1220,9 +1248,10 @@ watch(formType, (type, oldType) => {
 watch(formSourceAcc, value => { if (value && value === formDestAcc.value) formDestAcc.value = '' })
 
 // Bills
+const thisMonthEnd = isoDay(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0))
 const billsData = computed(() => {
   const bills = records.value.filter(r => r.type === 'รายจ่ายต้องชำระต่อเดือน').reverse()
-  const unpaid = bills.filter(b => b.status === 'ยังไม่จ่าย')
+  const unpaid = sortByDue(bills.filter(b => b.status === 'ยังไม่จ่าย'))
   const paid = bills.filter(b => b.status !== 'ยังไม่จ่าย')
   const totalUnpaid = unpaid.reduce((sum, b) => sum + b.amount, 0)
   const totalPaid = paid.reduce((sum, b) => sum + b.amount, 0)
@@ -1230,12 +1259,10 @@ const billsData = computed(() => {
   const effectiveBalance = totalBalance.value + simulatedIncome.value
   const remainingToSave = totalUnpaid - effectiveBalance
   
-  const daysInMonth = new Date(viewDate.value.getFullYear(), viewDate.value.getMonth() + 1, 0).getDate()
-  const isCurrentMonth = (viewDate.value.getMonth() === currentDate.getMonth() && viewDate.value.getFullYear() === currentDate.getFullYear())
-  const remainingDays = isCurrentMonth ? (daysInMonth - currentDate.getDate() + 1) : daysInMonth
-  const dailySave = remainingToSave / Math.max(1, remainingDays)
+  // บิลค้างและเงินคงเหลือเป็นยอดปัจจุบันเสมอ จึงนับจากวันนี้ ไม่ว่ากำลังดูเดือนไหน
+  const plan = savingPlan(unpaid, effectiveBalance, currentDate, thisMonthEnd)
 
-  return { unpaid, paid, totalUnpaid, totalPaid, remainingToSave, dailySave }
+  return { unpaid, paid, totalUnpaid, totalPaid, remainingToSave, plan }
 })
 
 // Calendar Calculations
@@ -1274,10 +1301,21 @@ const calData = computed(() => {
     currentRunningGap = newGap
   }
 
-  let displayGap = Math.max(0, currentGapReal - simulatedIncome.value)
-  let nextTargetTommorow = displayGap > 0 ? displayGap / Math.max(1, daysInMonth - upToDay) : 0
+  const tomorrow = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate() + 1)
+  const planFrom = (day, balance) => savingPlan(billsData.value.unpaid, balance, day, thisMonthEnd).perDay
+  const tomorrowTarget = planFrom(tomorrow, totalBalance.value + simulatedIncome.value)
+  // เป้าวันนี้และพรุ่งนี้คิดตามวันครบกำหนดของบิล (วันนี้คิดจากเงินที่มีตอนต้นวัน)
+  if (isCurrentMonth) {
+    const today = calendarData[upToDay - 1]
+    today.target = planFrom(currentDate, totalBalance.value - today.actual)
+    today.diff = today.actual - today.target
+    today.nextTarget = tomorrowTarget
+  }
 
-  return { calendarData, displayGap, nextTargetTommorow, daysLeft: daysInMonth - upToDay, currentGapReal, isCurrentMonth }
+  let displayGap = Math.max(0, currentGapReal - simulatedIncome.value)
+  let nextTargetTommorow = tomorrowTarget
+
+  return { calendarData, displayGap, nextTargetTommorow, currentGapReal, isCurrentMonth }
 })
 
 // Grid ปฏิทิน
@@ -1392,7 +1430,8 @@ const applyMonthData = (data, key) => {
     category: row.category,
     account: row.account,
     note: row.note,
-    status: row.status
+    status: row.status,
+    due_date: row.due_date || null
   }))
   const nextBalance = data.total_balance || 0
   // เดือนเดิมที่ข้อมูลเปลี่ยน: ชี้ให้เห็นว่ารายการไหนใหม่ และยอดขยับไปเท่าไร
@@ -1662,6 +1701,7 @@ const openForm = (type) => {
   formCategory.value = ''; formSourceAcc.value = ''; formDestAcc.value = ''
   formTransferFee.value = ''
   formBillStatus.value = 'ยังไม่จ่าย'
+  formDueDate.value = ''
   editingBillId.value = null
   newItem.value = null
   isFormOpen.value = true
@@ -1749,6 +1789,28 @@ const addDebtorPerson = async () => {
   }
 }
 
+const editDueDate = (b) => { dueEditId.value = b.id; dueDraft.value = b.due_date || '' }
+const saveDueDate = async (b) => {
+  if (pendingWrites.value > 0) return
+  const due_date = dueDraft.value || null
+  pendingWrites.value++
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...financeHeaders() },
+      body: JSON.stringify({ id: b.id, user_id: userId.value, due_date })
+    })
+    const data = await res.json()
+    if (data.status !== 'success') return showToast('❌ ' + data.message, true)
+    dueEditId.value = null
+    const bill = records.value.find(r => r.id === b.id)
+    if (bill) bill.due_date = due_date
+    showToast(due_date ? '✅ ตั้งวันที่ต้องจ่ายแล้ว' : '✅ ลบวันที่ต้องจ่ายแล้ว')
+    fetchMonthData()
+  } catch (e) { showToast('❌ ขาดการเชื่อมต่อ', true) }
+  finally { pendingWrites.value-- }
+}
+
 const payUnpaidBill = (b) => {
   openForm('bill')
   editingBillId.value = b.id
@@ -1798,6 +1860,7 @@ const saveRecord = async () => {
     payload.category = formCategory.value
     payload.account = formAccount.value || '-'
     payload.status = formType.value === 'bill' ? formBillStatus.value : '-'
+    if (payload.status === 'ยังไม่จ่าย' && formDueDate.value) payload.due_date = formDueDate.value
   }
 
   saveState.value = 'saving'
@@ -1851,14 +1914,14 @@ let updateInterval
 const isEditingInput = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
 const checkForUpdate = () => { if (document.visibilityState === 'visible') void updateMonitor?.check() }
 const reconsiderUpdate = () => updateMonitor?.reconsider()
-watch([isFormOpen, showPinModal, pendingWrites, isLoading, financeBusy, simulatedIncomeInput, simulatedIncome], reconsiderUpdate, { flush: 'sync' })
+watch([isFormOpen, showPinModal, pendingWrites, isLoading, financeBusy, simulatedIncomeInput, simulatedIncome, dueEditId], reconsiderUpdate, { flush: 'sync' })
 onMounted(() => {
   if (!import.meta.env.PROD) return
   const origin = __UPDATE_ORIGIN__ || window.location.origin
   updateMonitor = createUpdateMonitor({
     currentVersion: __APP_VERSION__,
     versionUrl: new URL('/version.json', origin).href,
-    canReload: () => document.visibilityState === 'visible' && !isFormOpen.value && !financeBusy.value && !showPinModal.value && !isLoading.value && pendingWrites.value === 0 && !isEditingInput() && !simulatedIncomeInput.value && !simulatedIncome.value,
+    canReload: () => document.visibilityState === 'visible' && !isFormOpen.value && dueEditId.value === null && !financeBusy.value && !showPinModal.value && !isLoading.value && pendingWrites.value === 0 && !isEditingInput() && !simulatedIncomeInput.value && !simulatedIncome.value,
     onState: (state) => { updateState.value = state },
     fetchVersion: async (url) => {
       const controller = new AbortController()

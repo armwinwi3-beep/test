@@ -332,6 +332,7 @@
               <div class="text-xs text-red-400 mb-1 font-bold">🎯 ขาดเงินอีก {{ billsData.remainingToSave.toLocaleString('th-TH') }} ฿ จึงจะพอจ่ายทุกบิล</div>
               <div class="text-sm font-medium text-red-300">{{ billsData.plan.days > 1 ? 'ต้องเก็บเงินเพิ่มวันละ' : 'ต้องหาเงินเพิ่มวันนี้' }}: <span class="font-bold text-white bg-red-500/20 px-1.5 py-0.5 rounded">{{ summaryMoney(billsData.plan.perDay) }} ฿</span></div>
               <div v-if="billsData.plan.days > 1" class="text-xs text-red-200 mt-1">ถึง {{ formatIsoDate(billsData.plan.until) }} ({{ billsData.plan.days }} วัน นับวันนี้) รวม {{ billsData.plan.need.toLocaleString('th-TH') }} ฿ ให้ทันบิลที่ต้องจ่ายภายในวันนั้น</div>
+              <div v-if="billsData.sharesPerDay > billsData.plan.perDay + 0.005" class="text-xs text-red-200 mt-1">ถ้าเก็บให้ทุกใบพร้อมกัน รวมวันละ {{ summaryMoney(billsData.sharesPerDay) }} ฿</div>
             </div>
 
             <h3 class="text-sm font-bold mb-3 text-red-400 flex items-center gap-2"><span class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span> ยอดค้างชำระ ({{ billsData.totalUnpaid.toLocaleString('th-TH') }} ฿)</h3>
@@ -348,6 +349,13 @@
                 <div class="text-red-400 font-bold text-base">{{ b.amount.toLocaleString('th-TH') }} ฿</div>
                 <button @click="deleteRecord(b)" class="text-slate-600 hover:text-red-500 p-1.5 bg-slate-800/50 hover:bg-red-500/10 rounded-lg active:scale-75 transition-all min-w-[44px] min-h-[44px]" aria-label="ลบบิล">🗑️</button>
               </div>
+              </div>
+              <div class="mt-2 rounded-lg bg-brand-bg px-3 py-2 text-xs text-slate-300">
+                <template v-if="billsData.shares.get(b.id).short <= 0">✅ เงินที่มีพอจ่ายใบนี้แล้ว</template>
+                <template v-else>
+                  <div class="text-sm">{{ billsData.shares.get(b.id).days > 1 ? 'เก็บวันละ' : 'ต้องใช้วันนี้' }} <strong class="text-yellow-300">{{ summaryMoney(billsData.shares.get(b.id).perDay) }} ฿</strong></div>
+                  <div class="mt-0.5 text-slate-400">ยังขาด {{ billsData.shares.get(b.id).short.toLocaleString('th-TH') }} ฿<template v-if="billsData.shares.get(b.id).days > 1"> · {{ billsData.shares.get(b.id).days }} วัน นับวันนี้</template><template v-if="!b.due_date"> · นับถึงสิ้นเดือน</template></div>
+                </template>
               </div>
               <form v-if="dueEditId === b.id" @submit.prevent="saveDueDate(b)" class="mt-2 flex flex-wrap gap-2">
                 <input v-model="dueDraft" type="date" :aria-label="`วันที่ต้องจ่าย ${b.category}`" class="[color-scheme:dark] min-w-0 flex-1 basis-full rounded-xl bg-brand-bg px-3 min-h-[44px] text-white text-base outline-none border border-slate-700">
@@ -747,7 +755,7 @@ import RollingNumber from './components/RollingNumber.vue'
 import { rubberBand, changedIds, prefersReducedMotion, trackTap, tapPoint, growFromTap, useSheetDrag, useSwipe } from './motion.js'
 import { createUpdateMonitor } from './update-monitor.js'
 import { useCalendarSelection } from './calendar-selection.js'
-import { savingPlan, dueLabel, sortByDue, isoDay } from './bill-plan.js'
+import { savingPlan, billShares, dueLabel, sortByDue, isoDay } from './bill-plan.js'
 import { debtorHistory, allocateRepayment, WRITE_OFF } from './debtor-history.js'
 import { shrinkImage, MAX_UPLOAD_BYTES } from './shrink-image.js'
 
@@ -1263,7 +1271,10 @@ const billsData = computed(() => {
   // บิลค้างและเงินคงเหลือเป็นยอดปัจจุบันเสมอ จึงนับจากวันนี้ ไม่ว่ากำลังดูเดือนไหน
   const plan = savingPlan(unpaid, effectiveBalance, currentDate, thisMonthEnd)
 
-  return { unpaid, paid, totalUnpaid, totalPaid, remainingToSave, plan }
+  const shares = billShares(unpaid, effectiveBalance, currentDate, thisMonthEnd)
+  const sharesPerDay = [...shares.values()].reduce((sum, share) => sum + share.perDay, 0)
+
+  return { unpaid, paid, totalUnpaid, totalPaid, remainingToSave, plan, shares, sharesPerDay }
 })
 
 // Calendar Calculations

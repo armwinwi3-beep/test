@@ -40,3 +40,18 @@ export function dueLabel(due, today) {
 
 export const sortByDue = bills =>
   [...bills].sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'))
+
+// ยอดที่ต้องเก็บของบิลแต่ละใบ: เงินที่มีจ่ายใบที่ครบกำหนดก่อน ส่วนที่ขาดหารด้วยวันที่เหลือของใบนั้น
+export function billShares(unpaid, balance, from, monthEnd) {
+  const start = isoDay(from)
+  const shares = new Map()
+  let left = Math.max(0, balance)
+  const queue = unpaid.map(bill => ({ bill, due: bill.due_date || monthEnd })).sort((a, b) => a.due.localeCompare(b.due))
+  for (const { bill, due } of queue) {
+    const short = Math.max(0, bill.amount - left)
+    left = Math.max(0, left - bill.amount)
+    const days = Math.max(1, dayNumber(due) - dayNumber(start) + 1)
+    shares.set(bill.id, { short, days, perDay: short / days })
+  }
+  return shares
+}

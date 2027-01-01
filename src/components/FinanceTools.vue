@@ -67,7 +67,7 @@
 
           <template v-if="active === 'recurring'">
             <h3 class="font-bold">รายการประจำทุกเดือน</h3>
-            <p class="text-xs text-slate-400">รายรับบันทึกอัตโนมัติ · บิลสร้างเป็นค้างชำระและเตือนในเว็บ · วันที่ 29–31 ใช้วันสุดท้ายหากเดือนนั้นไม่มีวันดังกล่าว</p>
+            <p class="text-xs text-slate-400">รายรับบันทึกอัตโนมัติ · บิลของทั้งเดือนขึ้นเป็นค้างชำระตั้งแต่ต้นเดือนพร้อมวันที่ต้องจ่าย · วันที่ 29–31 ใช้วันสุดท้ายหากเดือนนั้นไม่มีวันดังกล่าว</p>
             <form @submit.prevent="saveRecurring" class="finance-form-grid rounded-2xl bg-brand-card p-4">
               <label class="col-span-2 text-sm">ประเภท<select v-model="ruleDraft.type" class="field"><option>รายจ่ายต้องชำระต่อเดือน</option><option>รายรับ</option></select></label>
               <label class="col-span-2 text-sm">ชื่อบิลหรือหมวดรายรับ<input v-model.trim="ruleDraft.category" required maxlength="120" class="field" placeholder="เช่น Internet หรือเงินเดือน"></label>

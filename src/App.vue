@@ -719,6 +719,7 @@ import KeyGrid from './components/KeyGrid.vue'
 import NumberField from './components/NumberField.vue'
 import NumPadSheet from './components/NumPadSheet.vue'
 import ChipPicker from './components/ChipPicker.vue'
+import { linkTarget } from './app-link.js'
 import { loadAdminSession, saveAdminSession, clearAdminSession } from './admin-session.js'
 import RollingNumber from './components/RollingNumber.vue'
 import { rubberBand, changedIds, prefersReducedMotion, trackTap, tapPoint, growFromTap, useSheetDrag, useSwipe } from './motion.js'
@@ -1896,11 +1897,24 @@ onUnmounted(() => {
   document.removeEventListener('focusin', reconsiderUpdate)
 })
 
+// มาจากปุ่มใน rich menu: เปิดหน้าที่เลือกเลย แล้วลบออกจากลิงก์ รีเฟรชจะได้ไม่เปิดซ้ำ
+const openLinkTarget = () => {
+  const target = linkTarget(window.location.search)
+  if (!target) return
+  window.history.replaceState(window.history.state, '', window.location.pathname)
+  if (navTabs.some(tab => tab.key === target)) currentTab.value = target
+  else if (target === 'summary') isSummaryOpen.value = true
+  else openForm(target)
+}
+
 // Lifecycle Hooks
 onMounted(async () => {
   // เปิดนอกแอป LINE ไม่ต้องรอ LINE: เข้าด้วยเครื่องที่จำไว้ หรือขึ้นช่องใส่ PIN ทันที
   if (!liff.isInClient()) {
-    if (resumeAdmin()) return
+    if (resumeAdmin()) {
+      openLinkTarget()
+      return
+    }
     isLocked.value = true
     showPinModal.value = true
     isLoading.value = false
@@ -1916,6 +1930,7 @@ onMounted(async () => {
     userId.value = profile.userId
     lineDisplayName.value = profile.displayName || 'บัญชี LINE'
     fetchMonthData()
+    openLinkTarget()
   } catch (error) {
     console.error('LIFF Init Error:', error)
     isLocked.value = true
